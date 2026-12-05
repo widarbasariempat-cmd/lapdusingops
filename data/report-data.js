@@ -146,6 +146,26 @@ window.reportData = {
   }
 };
 
+window.inferVillageFromNarrative = function (narrative) {
+  if (typeof narrative !== "string" || !narrative.trim()) return null;
+  const villageNames = [...(window.reportData.villageOrder || [])];
+  const alternatives = villageNames
+    .sort((first, second) => second.length - first.length)
+    .map((village) => village.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  if (!alternatives) return null;
+
+  const pattern = new RegExp(`\\b(?:desa|kelurahan)\\s+(${alternatives})(?=$|[^\\p{L}])`, "giu");
+  const matches = new Set();
+  for (const match of narrative.matchAll(pattern)) {
+    const village = villageNames.find((name) =>
+      name.toLocaleLowerCase("id-ID") === match[1].toLocaleLowerCase("id-ID")
+    );
+    if (village) matches.add(village);
+  }
+  return matches.size === 1 ? [...matches][0] : null;
+};
+
 // Turn the former all-in-one ZIP control into a date-aware JSON uploader.
 document.addEventListener("DOMContentLoaded", () => {
   const uploadButton = document.getElementById("upload-zip-button");

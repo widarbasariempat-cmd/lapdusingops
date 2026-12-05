@@ -69,8 +69,8 @@
   <body>
 
     <!-- DASBOR ATAS -->
-    <div class="date-controls" aria-label="Pilih bulan, tahun, dan wilayah laporan secara berurutan">
-      <div class="filter-control">
+    <div class="date-controls" aria-label="Kontrol laporan dan unggah">
+      <div id="month-control" class="filter-control" hidden>
         <select id="report-month" aria-label="Pilih bulan laporan">
           <option value="" selected disabled>-Pilih bulan-</option>
         </select>
@@ -80,7 +80,7 @@
           <option value="" selected disabled>-Pilih tahun-</option>
         </select>
       </div>
-      <div id="village-control" class="filter-control">
+      <div id="village-control" class="filter-control" hidden>
         <select id="report-village" aria-label="Pilih desa atau kelurahan"></select>
       </div>
 
@@ -93,9 +93,6 @@
       <button id="upload-photos-button" type="button" style="display:none;">B</button>
       <span id="photo-status" role="status" style="display:none;"></span>
 
-      <!-- ✅ Indikator & tombol draf -->
-      <span id="draft-indicator" role="status" aria-live="polite">Belum ada draf</span>
-      <button id="clear-draft-button" type="button" class="draft-clear-btn">🗑️ Hapus Draf</button>
     </div>
 
     <!-- TOMBOL CETAK -->
@@ -114,7 +111,7 @@
     </dialog>
 
     <!-- INPUT HIDDEN -->
-    <input id="local-folder-input" type="file" webkitdirectory directory multiple hidden />
+    <input id="local-folder-input" type="file" accept=".zip,application/zip" webkitdirectory directory multiple hidden />
     <input id="photo-files-input" type="file" hidden />
     <input id="budget-text-input" type="file" hidden />
 
@@ -180,10 +177,10 @@
           </div>
 
           <div class="signature-block right-signature">
-            <p>Sukasada, <span class="signature-date"></span><br />Babinsa Koramil 1609-05/Sukasada,</p>
+            <p>Sukasada, <span class="signature-date"></span><br />Babinsa Koramil 1609-05/<span>Sukasada</span>,</p>
             <div class="signature-space babinsa-signature-space" id="budget-babinsa-signature-space"></div>
             <strong class="babinsa-name"></strong>
-            <span><span class="babinsa-rank"></span> NRP <span class="babinsa-nrp"></span></span>
+            <span class="babinsa-identity"></span>
           </div>
         </footer>
       </section>
@@ -246,20 +243,20 @@
           </div>
 
           <div class="signature-block right-signature">
-            <p>Sukasada, <span id="signature-date" class="signature-date"></span><br />Babinsa Koramil 1609-05/Sukasada,</p>
+            <p>Sukasada, <span id="signature-date" class="signature-date"></span><br />Babinsa Koramil 1609-05/<span>Sukasada</span>,</p>
             <div class="signature-space babinsa-signature-space" id="babinsa-signature-space"></div>
             <strong id="babinsa-name" class="babinsa-name"></strong>
-            <span><span id="babinsa-rank" class="babinsa-rank"></span> NRP <span id="babinsa-nrp" class="babinsa-nrp"></span></span>
+            <span class="babinsa-identity"></span>
           </div>
         </footer>
       </section>
     </main>
 
-    <script src="data/report-data.js"></script>
+    <script src="data/report-data.js?v=15"></script>
     <script src="zip-reader.js"></script>
-    <script src="script.js"></script>
+    <script src="script.js?v=15"></script>
     <script src="photo-json.js"></script>
-    <script src="draft-manager.js"></script>
+    <script src="draft-manager.js?v=15"></script>
     <script src="pwa.js"></script>
   </body>
 </html>

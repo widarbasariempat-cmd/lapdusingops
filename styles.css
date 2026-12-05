@@ -101,6 +101,9 @@ body {
 .date-controls select.has-selection option { background: #fff; color: #181818; }
 .date-controls select.has-selection:focus-visible { outline: 2px solid #3b4726; outline-offset: 2px; }
 .filter-control { display: inline-flex; align-items: center; gap: 4px; }
+.date-controls #month-control,
+.date-controls #year-control,
+.date-controls #village-control { display: none !important; }
 
 /* ============ TOMBOL CETAK FLOATING ============ */
 .floating-print-btn {
@@ -402,7 +405,7 @@ body {
 .signature-placeholder { top: auto; right: 0; bottom: 0; left: 0; max-width: none; text-align: center; }
 .signature-image, .stamp-image { position: absolute; z-index: 2; object-fit: contain; }
 .signature-image { top: calc(50% - 4px); left: 50%; width: min(220px, 70%); height: 48px; transform: translate(-50%, -50%); }
-.right-signature .signature-image { top: 58px; width: min(300px, 88%); height: 78px; }
+.right-signature .signature-image { top: 64px; width: min(300px, 88%); height: 78px; }
 .commander-signature-image {
   left: calc(var(--stamp-left) + var(--stamp-size) - 18.7%);
   top: calc(50% - 9px);
@@ -476,36 +479,7 @@ img[hidden] { display: none; }
 .photo-caption .cap-koordinat { font-family: var(--font-utama); font-size: 11pt; font-weight: 400; color: #fff; background: transparent; white-space: nowrap; }
 .photo-caption .cap-waktu { font-family: var(--font-utama); font-size: 11pt; font-weight: 400; color: #fff; background: transparent; }
 
-/* ============ DRAFT INDICATOR, BUTTON & TOAST ============ */
-#draft-indicator {
-  display: inline-block;
-  padding: 4px 9px;
-  border-radius: 4px;
-  background: #f0eee9;
-  color: #6b6b6b;
-  font-family: var(--font-utama);
-  font-size: 10pt;
-  white-space: nowrap;
-}
-#draft-indicator.has-draft { background: #e6f4ea; color: #1e6b3a; font-weight: 700; }
-
-.draft-clear-btn {
-  padding: 6px 10px;
-  font-size: 11pt;
-  font-weight: 700;
-  background: #fff;
-  color: #8a2b2b;
-  border: 1px solid #d9b8b8;
-  border-radius: 6px;
-  cursor: pointer;
-  font-family: var(--font-utama);
-}
-.draft-clear-btn:hover, .draft-clear-btn:focus-visible {
-  background: #fdf0f0;
-  outline: 2px solid #c98585;
-  outline-offset: 1px;
-}
-
+/* ============ DRAFT TOAST ============ */
 #draft-toast {
   position: fixed;
   left: 50%;
@@ -547,8 +521,6 @@ img[hidden] { display: none; }
   .floating-print-btn,
   .zip-label,
   .zip-change,
-  #draft-indicator,
-  .draft-clear-btn,
   #draft-toast {
     display: none !important;
   }

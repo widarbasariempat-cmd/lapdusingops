@@ -5,12 +5,6 @@
   const manifestLink = document.querySelector('link[rel="manifest"]');
   if (manifestLink) manifestLink.href = new URL("manifest.webmanifest", appBase).href;
 
-  // Load the photo watermark processor even when service workers are unavailable.
-  const watermarkScript = document.createElement("script");
-  watermarkScript.src = new URL("photo-watermark.js", appBase).href;
-  watermarkScript.async = false;
-  document.head.append(watermarkScript);
-
   // Add the complete Dukops application as a separate tab without replacing
   // the existing A/B report application. Its own tabs run inside the iframe.
   const dukopsUrl = "https://sukasada05.github.io/dukops4/";
@@ -99,7 +93,7 @@
   uploadButton.type = "button";
   uploadButton.textContent = "Unggah Lampiran";
   uploadButton.setAttribute("aria-haspopup", "dialog");
-  controls.insertBefore(uploadButton, document.getElementById("print-button"));
+  controls.append(uploadButton);
 
   const uploadDialog = document.createElement("dialog");
   uploadDialog.id = "attachment-upload-dialog";
@@ -109,22 +103,17 @@
     <form method="dialog">
       <button class="dialog-close" type="submit" aria-label="Tutup">×</button>
     </form>
-    <h2 id="attachment-upload-title">Pilih Lampiran</h2>
+    <h2 id="attachment-upload-title">Unggah Folder ZIP</h2>
     <div class="photo-source-options">
-      <button type="button" data-attachment-type="budget">Unggah TXT Lampiran A</button>
-      <button type="button" data-attachment-type="photos">Unggah Foto Lampiran B</button>
+      <button type="button" id="select-zip-folder-button">Pilih Folder ZIP</button>
     </div>
   `;
   document.body.append(uploadDialog);
 
   uploadButton.addEventListener("click", () => uploadDialog.showModal());
-  uploadDialog.querySelectorAll("[data-attachment-type]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const selector = document.getElementById("report-type");
-      selector.value = button.dataset.attachmentType;
-      selector.dispatchEvent(new Event("change", { bubbles: true }));
-      uploadDialog.close();
-    });
+  uploadDialog.querySelector("#select-zip-folder-button").addEventListener("click", () => {
+    uploadDialog.close();
+    document.getElementById("local-folder-input").click();
   });
 
   if (!("serviceWorker" in navigator)) return;
@@ -150,15 +139,19 @@
   }
 
   const installButton = makeButton("pwa-install-button", "Install aplikasi");
-  const updateButton = makeButton("pwa-update-button", "Update aplikasi");
+  document.getElementById("pwa-update-button")?.remove();
   let installPrompt = null;
-  let registration = null;
   let reloading = false;
+  const isAppInstalled = () =>
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+
+  installButton.hidden = isAppInstalled();
 
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     installPrompt = event;
-    installButton.hidden = true;
+    installButton.hidden = isAppInstalled();
   });
   window.addEventListener("appinstalled", () => {
     installPrompt = null;
@@ -166,31 +159,18 @@
   });
 
   installButton.addEventListener("click", async () => {
-    if (!installPrompt) return;
-    const prompt = installPrompt;
-    installPrompt = null;
-    installButton.hidden = true;
-    await prompt.prompt();
-    const choice = await prompt.userChoice;
-    if (choice?.outcome !== "accepted") installButton.hidden = true;
-  });
-
-  function showUpdateIfWaiting() {
-    updateButton.hidden = true;
-  }
-
-  updateButton.addEventListener("click", () => {
-    if (!registration?.waiting) {
-      updateButton.hidden = true;
+    if (!installPrompt) {
+      alert("Gunakan menu browser lalu pilih Install aplikasi atau Tambahkan ke layar utama.");
       return;
     }
-    updateButton.disabled = true;
-    updateButton.textContent = "Memperbarui…";
-    registration.waiting.postMessage({ type: "SKIP_WAITING" });
+    const prompt = installPrompt;
+    installPrompt = null;
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    installButton.hidden = choice?.outcome === "accepted" || isAppInstalled();
   });
 
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    updateButton.hidden = true;
     if (reloading) return;
     reloading = true;
     location.reload();
@@ -198,16 +178,7 @@
 
   navigator.serviceWorker.register(new URL("service-worker.js", appBase).href, { scope: appBase.pathname })
     .then((serviceWorkerRegistration) => {
-      registration = serviceWorkerRegistration;
-      showUpdateIfWaiting();
-      registration.addEventListener("updatefound", () => {
-        const installing = registration.installing;
-        if (!installing) return;
-        installing.addEventListener("statechange", () => {
-          if (installing.state === "installed") showUpdateIfWaiting();
-        });
-      });
-      registration.update().catch(() => {});
+      serviceWorkerRegistration.update().catch(() => {});
     })
     .catch((error) => console.warn("PWA service worker tidak dapat didaftarkan:", error));
 })();

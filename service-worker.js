@@ -1,14 +1,14 @@
-const CACHE_NAME = "lapdusingops-shell-v4";
+const CACHE_NAME = "lapdusingops-shell-v15";
 const SHELL_FILES = [
   "./",
   "./index.html",
   "./styles.css",
-  "./script.js",
+  "./script.js?v=15",
+  "./photo-json.js",
   "./pwa.js",
-  "./photo-watermark.js",
-  "./draft-manager.js",
+  "./draft-manager.js?v=15",
   "./zip-reader.js",
-  "./data/report-data.js",
+  "./data/report-data.js?v=15",
   "./manifest.webmanifest",
   "./icons/web-app-manifest-192x192.png",
   "./icons/web-app-manifest-512x512.png"

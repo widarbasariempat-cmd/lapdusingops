@@ -254,10 +254,10 @@
       return validPhotoDate(Number(namedDate[3]), monthIndex + 1, Number(namedDate[1]));
     }
     const numericPatterns = [
-      /(?:^|\\D)(\\d{1,2})[-_. ](\\d{1,2})[-_. ](\\d{4})(?:\\D|$)/,
-      /(?:^|\\D)(\\d{4})[-_. ](\\d{1,2})[-_. ](\\d{1,2})(?:\\D|$)/,
-      /(?:^|\\D)(\\d{2})(\\d{2})(\\d{4})(?:\\D|$)/,
-      /(?:^|\\D)(\\d{4})(\\d{2})(\\d{2})(?:\\D|$)/
+      /(?:^|\D)(\d{1,2})[-_. ](\d{1,2})[-_. ](\d{4})(?:\D|$)/,
+      /(?:^|\D)(\d{4})[-_. ](\d{1,2})[-_. ](\d{1,2})(?:\D|$)/,
+      /(?:^|\D)(\d{2})(\d{2})(\d{4})(?:\D|$)/,
+      /(?:^|\D)(\d{4})(\d{2})(\d{2})(?:\D|$)/
     ];
     for (const [index, pattern] of numericPatterns.entries()) {
       const match = name.match(pattern);
@@ -273,6 +273,36 @@
   function validPhotoDate(year, month, day) {
     const date = new Date(year, month - 1, day);
     return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+  }
+
+  function parseReportDate(value) {
+    if (typeof value !== "string") return null;
+    const text = value.trim();
+    const namedDate = text.match(/^(\d{1,2})\s+([\p{L}]+)\s+(\d{4})$/u);
+    if (namedDate) {
+      const monthIndex = monthNames.findIndex((month) =>
+        month.toLocaleLowerCase("id-ID") === namedDate[2].toLocaleLowerCase("id-ID")
+      );
+      if (monthIndex < 0) return null;
+      return validPhotoDate(Number(namedDate[3]), monthIndex + 1, Number(namedDate[1]));
+    }
+
+    const isoDate = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (isoDate) return validPhotoDate(Number(isoDate[1]), Number(isoDate[2]), Number(isoDate[3]));
+
+    const localDate = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (localDate) return validPhotoDate(Number(localDate[3]), Number(localDate[2]), Number(localDate[1]));
+
+    return null;
+  }
+
+  function dateFromReportArchive(metadataDate, textDate, images) {
+    return parseReportDate(metadataDate) ||
+      parseReportDate(textDate) ||
+      (images || [])
+        .map((image) => dateFromPhotoFilename(image.name || image.path || ""))
+        .find(Boolean) ||
+      null;
   }
 
   function mapPhotoEntries(entries, frameCount) {
@@ -302,5 +332,12 @@
     return { photosByNumber, duplicateNumbers, ignoredCount: Math.max(0, entries.length - photosByNumber.size) };
   }
 
-  window.ZipImageReader = { readImageEntries, readReportArchive, mapPhotoEntries, dateFromPhotoFilename };
+  window.ZipImageReader = {
+    readImageEntries,
+    readReportArchive,
+    mapPhotoEntries,
+    dateFromPhotoFilename,
+    parseReportDate,
+    dateFromReportArchive
+  };
 })();

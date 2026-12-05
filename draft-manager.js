@@ -148,7 +148,6 @@
       const draft = collectDraft();
       localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
       await persistPhotosToIDB();
-      updateDraftIndicator(draft.savedAt);
     } catch (e) { console.warn("[draft] simpan gagal:", e.message); }
   }
 
@@ -197,6 +196,18 @@
     }
   }
 
+  function applyRestoredVillage(village) {
+    const villageSelect = qs("#report-village");
+    if (!villageSelect || villageSelect.value ||
+        !Array.from(villageSelect.options).some((option) => option.value === village)) return false;
+
+    villageSelect.value = village;
+    if (typeof window.updateBabinsa === "function") window.updateBabinsa();
+    if (typeof window.updateSelectionStyles === "function") window.updateSelectionStyles();
+    if (typeof window.applyVillage === "function") window.applyVillage(village);
+    return true;
+  }
+
   /* ---------- Pulihkan foto ---------- */
   async function restorePhotosFromIDB() {
     let recs;
@@ -205,6 +216,7 @@
 
     if (!Array.isArray(window.frameData)) window.frameData = Array.from({ length: 9 }, () => null);
     const frames = qsa("#photo-document .photo-frame");
+    const restoredVillages = new Set();
 
     for (const rec of recs) {
       const idx = rec.id - 1, frame = frames[idx];
@@ -219,10 +231,15 @@
       preview.hidden = false;
       frame.classList.add("has-image");
       window.frameData[idx] = { photoBlob: blob, meta: rec.meta || null, txtLine: rec.txtLine || null };
+      const village = rec.meta?.nama_desa || window.inferVillageFromNarrative?.(rec.txtLine?.narrative);
+      if (village) restoredVillages.add(village);
       if (rec.txtLine && typeof window.updateBudgetRow === "function") {
         try { window.updateBudgetRow(idx, rec.txtLine); } catch (e) {}
       }
     }
+
+    const villageApplied = restoredVillages.size === 1 && applyRestoredVillage([...restoredVillages][0]);
+    if (!villageApplied && typeof window.updateBabinsa === "function") window.updateBabinsa();
 
     if (typeof window.PhotoJson !== "undefined" && window.PhotoJson.refreshAllCaptions) {
       setTimeout(() => window.PhotoJson.refreshAllCaptions(), 250);
@@ -240,22 +257,43 @@
     isRestoring = true;
     if (draft) restoreFormFields(draft);
     await restorePhotosFromIDB();
+    if (draft && !draft.village && Array.isArray(draft.budgetRows)) {
+      const restoredVillages = new Set(draft.budgetRows
+        .map((cells) => window.inferVillageFromNarrative?.(cells[2]))
+        .filter(Boolean));
+      if (restoredVillages.size === 1) applyRestoredVillage([...restoredVillages][0]);
+    }
     isRestoring = false;
 
     if (draft) {
-      updateDraftIndicator(draft.savedAt);
       const n = draft.framesWithImage ? draft.framesWithImage.length : 0;
       showToast(`Draf dipulihkan${n ? " (" + n + " foto)" : ""}.`, "info");
       return true;
     }
-    updateDraftIndicator(null);
     return false;
   }
 
   /* ---------- Hapus semua ---------- */
   async function clearDraft(showMsg) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    try {
+      await idbClear();
+    } catch (e) {
+      console.warn("[draft] foto lama gagal dihapus:", e);
+      throw e;
+    }
     localStorage.removeItem(DRAFT_KEY);
-    try { await idbClear(); } catch (e) {}
+
+    const monthSelect = qs("#report-month");
+    const yearSelect = qs("#report-year");
+    const villageSelect = qs("#report-village");
+    if (monthSelect) monthSelect.value = String(new Date().getMonth());
+    if (yearSelect) yearSelect.value = String(new Date().getFullYear());
+    if (villageSelect) villageSelect.value = "";
+    if (typeof window.updateReportPeriod === "function") window.updateReportPeriod();
+    if (typeof window.updateSelectionStyles === "function") window.updateSelectionStyles();
+    if (typeof window.updateBabinsa === "function") window.updateBabinsa();
 
     qsa("#photo-document .photo-frame").forEach((frame) => {
       const p = frame.querySelector(".photo-preview");
@@ -271,25 +309,14 @@
     qsa("#budget-document .budget-table tbody tr").forEach((row) => {
       if (row.cells[1]) row.cells[1].textContent = "";
       if (row.cells[2]) row.cells[2].textContent = "";
+      if (row.cells[3]) row.cells[3].textContent = "Rp. 100.000,-";
+      if (row.cells[4]) row.cells[4].textContent = "Kegiatan berjalan dengan tertib, aman dan lancar.";
     });
 
     if (Array.isArray(window.frameData)) window.frameData = Array.from({ length: 9 }, () => null);
     if (window.photoMetadataByNumber) window.photoMetadataByNumber.clear();
 
-    updateDraftIndicator(null);
     if (showMsg !== false) showToast("Draf dihapus. Formulir siap dari awal.", "success");
-  }
-
-  /* ---------- Indikator ---------- */
-  function updateDraftIndicator(savedAt) {
-    const b = document.getElementById("draft-indicator");
-    if (!b) return;
-    if (!savedAt) { b.textContent = "Belum ada draf"; b.classList.remove("has-draft"); return; }
-    const d = new Date(savedAt);
-    const hh = String(d.getHours()).padStart(2, "0");
-    const mm = String(d.getMinutes()).padStart(2, "0");
-    b.textContent = `💾 Draf tersimpan ${hh}:${mm}`;
-    b.classList.add("has-draft");
   }
 
   /* ---------- Listener ---------- */
@@ -313,16 +340,14 @@
       window.handleFrameZip._draftWrapped = true;
     }
 
-    const cb = document.getElementById("clear-draft-button");
-    if (cb) cb.addEventListener("click", async () => {
-      if (confirm("Hapus draf tersimpan (termasuk foto)? Formulir akan dikosongkan.")) await clearDraft(true);
-    });
-
     window.addEventListener("afterprint", () => {
       setTimeout(() => {
         if (localStorage.getItem(DRAFT_KEY) &&
             confirm("Laporan sudah dicetak. Hapus draf agar bersih untuk laporan berikutnya?"))
-          clearDraft(true);
+          clearDraft(true).catch((e) => {
+            showToast("Draf gagal dihapus. Silakan coba lagi.", "error");
+            console.warn("[draft] hapus gagal:", e);
+          });
       }, 500);
     });
 
