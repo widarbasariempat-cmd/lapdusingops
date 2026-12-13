@@ -290,6 +290,7 @@ body {
 /* ============ TABEL LAMPIRAN A ============ */
 .budget-table {
   width: 100%;
+  border: 1px solid #181818;
   border-collapse: collapse;
   table-layout: fixed;
   font-family: var(--font-utama);
@@ -301,7 +302,7 @@ body {
 .budget-table col:nth-child(3) { width: 48%; }
 .budget-table col:nth-child(4) { width: 12%; }
 .budget-table col:nth-child(5) { width: 15%; }
-.budget-table th, .budget-table td { border: 1px solid #181818; padding: 1.2mm; }
+.budget-table th, .budget-table td { border: 0; padding: 1.2mm; }
 .budget-table th { font-family: var(--font-utama); font-size: 11pt; font-weight: 700; text-align: center; vertical-align: middle; }
 .budget-table thead th { padding: 1mm; }
 .budget-table .budget-column-numbers th { padding: 0.6mm; font-size: 11pt; font-weight: 400; }
