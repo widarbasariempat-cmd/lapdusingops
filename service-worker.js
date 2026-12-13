@@ -1,14 +1,14 @@
-const CACHE_NAME = "lapdusingops-shell-v15";
+const CACHE_NAME = "lapdusingops-shell-v5"; // <--- UBAH JADI v5
 const SHELL_FILES = [
   "./",
   "./index.html",
   "./styles.css",
-  "./script.js?v=15",
-  "./photo-json.js",
+  "./script.js",
   "./pwa.js",
-  "./draft-manager.js?v=15",
+  "./photo-watermark.js",
+  "./draft-manager.js",
   "./zip-reader.js",
-  "./data/report-data.js?v=15",
+  "./data/report-data.js",
   "./manifest.webmanifest",
   "./icons/web-app-manifest-192x192.png",
   "./icons/web-app-manifest-512x512.png"

@@ -46,22 +46,16 @@
         document.querySelectorAll(".signature-village").forEach((el) => { el.textContent = village; });
       };
 
-      /* ============================================================
-         Unggah Folder ZIP → semua .zip di folder dibagi ke frame 1..9
-         ============================================================ */
       window.handleFolderZipUpload = async function (files) {
         const zipFiles = Array.from(files || [])
           .filter((f) => /\.zip$/i.test(f.name))
           .sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" }));
 
         if (!zipFiles.length) {
-          alert("Folder tidak berisi file ZIP.\n\nPastikan di dalam folder ada file berekstensi .zip (mis. 1.zip, foto2.zip, kegiatan3.zip).");
+          alert("Folder tidak berisi file ZIP.");
           return;
         }
-        if (typeof window.handleFrameZip !== "function") {
-          alert("Fungsi pembaca ZIP belum siap. Coba muat ulang halaman.");
-          return;
-        }
+        if (typeof window.handleFrameZip !== "function") return;
 
         const usedFrames = new Set();
         const queue = [];
@@ -80,77 +74,53 @@
           queue.push({ frameIndex, zipFile });
         }
 
-        if (!queue.length) {
-          alert("Semua 9 frame sudah terisi. Hapus draf dulu bila ingin mengunggah ulang.");
-          return;
-        }
-
         for (const item of queue) {
           try { await window.handleFrameZip(item.frameIndex, item.zipFile); }
-          catch (err) { console.warn("[folder-zip] frame " + (item.frameIndex + 1) + " gagal:", err); }
+          catch (err) { console.warn(err); }
         }
-
         try { window.DraftManager?.save?.(); } catch (e) {}
       };
 
-      /* Pasang listener SEKALI saja */
       document.addEventListener("DOMContentLoaded", function () {
-        /* 1) Folder input → proses semua .zip */
         const folderInput = document.getElementById("local-folder-input");
         if (folderInput && !folderInput.dataset.changeBound) {
           folderInput.dataset.changeBound = "1";
           folderInput.addEventListener("change", async function (e) {
-            const files = e.target.files;
-            if (files && files.length) await window.handleFolderZipUpload(files);
+            if (e.target.files && e.target.files.length) await window.handleFolderZipUpload(e.target.files);
             e.target.value = "";
           });
         }
 
-        /* 2) Tombol "📁 Unggah Folder ZIP" → buka folder picker */
         const btn = document.getElementById("upload-lampiran-button");
         if (btn && !btn.dataset.clickBound) {
           btn.dataset.clickBound = "1";
           btn.addEventListener("click", function () {
-            const fi = document.getElementById("local-folder-input");
-            if (fi) fi.click();
+            document.getElementById("local-folder-input")?.click();
           });
         }
       });
 
-      /* Kalau desa sudah terisi saat load (pulih dari draf), tampilkan tombol */
       window.addEventListener("load", function () {
         const sel = document.getElementById("report-village");
-        if (sel && sel.value && typeof window.applyVillage === "function") {
-          window.applyVillage(sel.value);
-        }
+        if (sel && sel.value && typeof window.applyVillage === "function") window.applyVillage(sel.value);
       });
     </script>
   </head>
 
   <body>
-
-    <!-- DASBOR ATAS -->
     <div class="date-controls" aria-label="Pilih bulan, tahun, dan wilayah laporan secara berurutan">
       <div class="filter-control">
-        <select id="report-month" aria-label="Pilih bulan laporan">
-          <option value="" selected disabled>-Pilih bulan-</option>
-        </select>
+        <select id="report-month" aria-label="Pilih bulan laporan"><option value="" selected disabled>-Pilih bulan-</option></select>
       </div>
       <div id="year-control" class="filter-control" hidden>
-        <select id="report-year" aria-label="Pilih tahun laporan">
-          <option value="" selected disabled>-Pilih tahun-</option>
-        </select>
+        <select id="report-year" aria-label="Pilih tahun laporan"><option value="" selected disabled>-Pilih tahun-</option></select>
       </div>
       <div id="village-control" class="filter-control">
         <select id="report-village" aria-label="Pilih desa atau kelurahan"></select>
       </div>
 
-      <!-- Tombol unggah folder ZIP (muncul setelah desa dipilih) -->
-      <button id="upload-lampiran-button" type="button" class="upload-button" hidden>
-        📁 Unggah Folder ZIP
-      </button>
+      <button id="upload-lampiran-button" type="button" class="upload-button" hidden>📁 Unggah Folder ZIP</button>
 
-      <!-- Diperlukan oleh script.js (jangan dihapus), tapi tidak ditampilkan -->
       <select id="report-type" aria-label="Pilih lampiran" style="display:none;">
         <option value="" selected>-Unggah berkas (A / B)</option>
         <option value="budget">Unggah Rincian Dukungan Anggaran (A)</option>
@@ -158,32 +128,23 @@
       </select>
       <span id="photo-status" role="status" style="display:none;"></span>
 
-      <!-- Indikator & tombol draf -->
       <span id="draft-indicator" role="status" aria-live="polite">Belum ada draf</span>
       <button id="clear-draft-button" type="button" class="draft-clear-btn">🗑️ Hapus Draf</button>
     </div>
 
-    <!-- TOMBOL CETAK -->
     <button id="print-button" class="print-button floating-print-btn" type="button">🖨️ Cetak / Simpan PDF</button>
 
-    <!-- DIALOG -->
     <dialog id="selection-warning-dialog" class="photo-source-dialog" aria-labelledby="selection-warning-title">
-      <form method="dialog">
-        <button class="dialog-close" type="submit" aria-label="Tutup">×</button>
-      </form>
+      <form method="dialog"><button class="dialog-close" type="submit" aria-label="Tutup">×</button></form>
       <h2 id="selection-warning-title"></h2>
       <p id="selection-warning-message"></p>
-      <form method="dialog">
-        <button class="warning-confirm" type="submit"></button>
-      </form>
+      <form method="dialog"><button class="warning-confirm" type="submit"></button></form>
     </dialog>
 
-    <!-- INPUT HIDDEN -->
     <input id="local-folder-input" type="file" webkitdirectory directory multiple hidden />
     <input id="photo-files-input" type="file" hidden />
     <input id="budget-text-input" type="file" hidden />
 
-    <!-- LAMPIRAN A -->
     <main class="document budget-document report-canvas" id="budget-document">
       <section class="page budget-page budget-page-one">
         <header class="budget-header">
@@ -254,7 +215,6 @@
       </section>
     </main>
 
-    <!-- LAMPIRAN B -->
     <main class="document report-canvas" id="photo-document">
       <section class="page page-one">
         <header class="document-header">
