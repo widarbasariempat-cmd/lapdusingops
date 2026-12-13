@@ -364,6 +364,9 @@ function updateBabinsa() {
 
 function createBudgetRow(number) {
   const row = document.createElement("tr");
+  if ([1, 2, 3, 4, 6, 7, 8].includes(number)) {
+    row.classList.add("budget-row-no-bottom");
+  }
   const values = [
     { text: `${number}.`, editable: false },
     { text: "", editable: true },
