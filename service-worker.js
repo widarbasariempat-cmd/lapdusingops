@@ -1,4 +1,4 @@
-const CACHE_NAME = "lapdusingops-shell-v5"; // <--- UBAH JADI v5
+const CACHE_NAME = "lapdusingops-shell-v6";
 const SHELL_FILES = [
   "./",
   "./index.html",

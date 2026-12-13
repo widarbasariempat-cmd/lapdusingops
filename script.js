@@ -18,17 +18,18 @@ const reportTypeLabels = {
 const printButton = document.querySelector("#print-button");
 const photoStatus = document.querySelector("#photo-status");
 const photoFrames = Array.from(document.querySelectorAll(".photo-frame"));
-const reportDocument = document.querySelector(".document");
+const reportDocument = document.querySelector("#photo-document");
 const budgetDocument = document.querySelector("#budget-document");
+const yearControl = document.querySelector("#year-control");
+const villageControl = document.querySelector("#village-control");
 const selectionWarningDialog = document.querySelector("#selection-warning-dialog");
 const now = new Date();
 const currentYear = now.getFullYear();
 const signatureExtensions = ["png", "jpg", "jpeg", "webp"];
 
-let frameData = []; // array 9 elemen: { photoBlob, meta, txtLine } | null
+let frameData = []; 
 let selectedReportType = "budget";
 
-/* ===== INIT 9 FRAME ZIP ===== */
 function initFrameInputs() {
   frameData = Array.from({ length: 9 }, () => null);
   photoFrames.forEach((frame, index) => {
@@ -68,8 +69,7 @@ function initFrameInputs() {
   });
 }
 
-/* ===== BACA 1 ZIP → FRAME ===== */
-async function handleFrameZip(frameIndex, zipFile, options = {}) {
+async function handleFrameZip(frameIndex, zipFile) {
   const number = frameIndex + 1;
   const frame = photoFrames[frameIndex];
   const preview = frame.querySelector(".photo-preview");
@@ -77,13 +77,11 @@ async function handleFrameZip(frameIndex, zipFile, options = {}) {
   try {
     const archive = await window.ZipImageReader.readReportArchive(zipFile);
 
-    // 1. Gambar
     const images = [...(archive.images || [])].sort((a, b) =>
       a.path.localeCompare(b.path, "id", { numeric: true, sensitivity: "base" })
     );
     const firstImage = images[0];
 
-    // 2. JSON
     let meta = null;
     for (const j of (archive.json || [])) {
       try {
@@ -102,7 +100,6 @@ async function handleFrameZip(frameIndex, zipFile, options = {}) {
       } catch {}
     }
 
-    // 3. TXT
     let txtLine = null;
     for (const t of (archive.texts || [])) {
       const clean = String(t.text || "").replace(/^\uFEFF/, "");
@@ -121,23 +118,9 @@ async function handleFrameZip(frameIndex, zipFile, options = {}) {
 
     if (!firstImage) {
       alert(`ZIP foto ${number} tidak memiliki gambar.`);
-      return false;
+      return;
     }
 
-    const zipDate = window.ZipImageReader.dateFromReportArchive(meta?.tanggal, txtLine?.date, images);
-    const villageFromText = window.inferVillageFromNarrative(txtLine?.narrative);
-    const reportMeta = {
-      ...(meta || {}),
-      nama_desa: meta?.nama_desa || villageFromText || ""
-    };
-    if (options.replaceDraft) {
-      if (!window.DraftManager || typeof window.DraftManager.clear !== "function") {
-        throw new Error("Manajer draf belum siap; draf lama tidak diubah.");
-      }
-      await window.DraftManager.clear(false);
-    }
-
-    // Preview
     if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
     const url = URL.createObjectURL(firstImage.blob);
     preview.dataset.objectUrl = url;
@@ -145,17 +128,12 @@ async function handleFrameZip(frameIndex, zipFile, options = {}) {
     preview.hidden = false;
     frame.classList.add("has-image");
 
-    // Simpan
     frameData[frameIndex] = { photoBlob: firstImage.blob, meta, txtLine };
 
-    // Update Lampiran A
     updateBudgetRow(frameIndex, txtLine);
 
-    // Set period from ZIP metadata, text date, or a dated image filename.
-    if (meta || zipDate || villageFromText) applyMetaToFilters(reportMeta, zipDate);
-    updateBabinsa();
+    if (meta) applyMetaToFilters(meta);
 
-    // Caption
     if (typeof window.photoMetadataByNumber !== "undefined") {
       if (meta) window.photoMetadataByNumber.set(number, meta);
       else window.photoMetadataByNumber.delete(number);
@@ -165,10 +143,8 @@ async function handleFrameZip(frameIndex, zipFile, options = {}) {
     }
 
     updateStatusText();
-    return true;
   } catch (err) {
     alert(`ZIP foto ${number} gagal dibaca: ${err.message}`);
-    return false;
   }
 }
 
@@ -180,39 +156,28 @@ function updateBudgetRow(frameIndex, txtLine) {
   row.cells[2].textContent = txtLine?.narrative || "";
 }
 
-function applyMetaToFilters(meta, zipDate = null) {
-  let filtersChanged = false;
-  if (zipDate) {
-    const monthIndex = zipDate.getMonth();
-    const yearValue = String(zipDate.getFullYear());
-    monthSelect.value = String(monthIndex);
-    if (!Array.from(yearSelect.options).some((option) => option.value === yearValue)) {
-      const option = document.createElement("option");
-      option.value = yearValue;
-      option.textContent = yearValue;
-      yearSelect.append(option);
-    }
-    yearSelect.value = yearValue;
-    filtersChanged = true;
-  } else if (meta.tanggal) {
-    console.warn(`Tanggal ZIP tidak dikenali: "${meta.tanggal}".`);
-  }
+function applyMetaToFilters(meta) {
+  if (!meta.tanggal) return;
+  const m = meta.tanggal.trim().match(/^(\d{1,2})\s+([\p{L}]+)\s+(\d{4})$/u);
+  if (!m) return;
+  const monthIndex = monthNames.findIndex((mo) =>
+    mo.toLocaleLowerCase("id-ID") === m[2].toLocaleLowerCase("id-ID")
+  );
+  const year = Number(m[3]);
+  if (monthIndex < 0) return;
 
-  if (meta.nama_desa) {
-    const villageOption = Array.from(villageSelect.options).find((option) =>
-      option.value.toLocaleLowerCase("id-ID") === meta.nama_desa.toLocaleLowerCase("id-ID")
+  if (!monthSelect.value || monthSelect.value === "") monthSelect.value = String(monthIndex);
+  if (!yearSelect.value || yearSelect.value === "") yearSelect.value = String(year);
+  if (meta.nama_desa && (!villageSelect.value || villageSelect.value === "")) {
+    const option = Array.from(villageSelect.options).find((o) =>
+      o.value.toLocaleLowerCase("id-ID") === meta.nama_desa.toLocaleLowerCase("id-ID")
     );
-    if (villageOption) {
-      villageSelect.value = villageOption.value;
-      filtersChanged = true;
-    } else {
-      console.warn(`Desa ZIP tidak tersedia pada daftar: "${meta.nama_desa}".`);
-    }
+    if (option) villageSelect.value = option.value;
   }
 
-  if (!filtersChanged) return;
   updateSelectionStyles();
   updateReportPeriod();
+  updateBabinsa();
   if (typeof window.applyVillage === "function" && villageSelect.value) {
     window.applyVillage(villageSelect.value);
   }
@@ -271,6 +236,9 @@ for (let year = currentYear - 5; year <= currentYear + 5; year++) {
 }
 monthSelect.value = String(now.getMonth());
 yearSelect.value = String(currentYear);
+yearControl.hidden = false;
+villageControl.hidden = false;
+
 function updateReportPeriod() {
   if (!monthSelect.value || !yearSelect.value) return;
   const monthIndex = Number(monthSelect.value);
@@ -329,26 +297,40 @@ function imagePaths(folder, names) {
   }));
 }
 
+/* 
+ * FUNGSI YANG DIPERBARUI: 
+ * Memprioritaskan folder data/babinsa/ 
+ */
 function updateBabinsa() {
-  const hasImportedPhoto = photoFrames.some((frame) => {
-    const preview = frame.querySelector(".photo-preview");
-    return preview && !preview.hidden;
-  });
-  const signatureVillage = hasImportedPhoto ? villageSelect.value : "";
-  const babinsa = signatureVillage
-    ? window.reportData.babinsaByVillage[signatureVillage] || { name: "", rank: "", nrp: "" }
-    : { name: "", rank: "", nrp: "" };
-  updateVillageLabels(signatureVillage);
-  document.querySelectorAll(".babinsa-signature-village").forEach((el) => { el.textContent = signatureVillage; });
+  const village = villageSelect.value;
+  const babinsa = window.reportData.babinsaByVillage[village] || { name: "", rank: "", nrp: "" };
+  
+  updateVillageLabels(village);
   document.querySelectorAll(".babinsa-name").forEach((el) => { el.textContent = babinsa.name; });
-  document.querySelectorAll(".babinsa-identity").forEach((el) => {
-    el.textContent = babinsa.rank && babinsa.nrp ? `${babinsa.rank} NRP ${babinsa.nrp}` : "";
-  });
-  const candidates = babinsa.nrp ? [
-    ...imagePaths("data/Babinsa", [babinsa.nrp]),
-    ...imagePaths(`data/Babinsa/${signatureVillage}`, [babinsa.nrp]),
-    ...imagePaths("data", [`${signatureVillage}/${babinsa.nrp}`])
+  document.querySelectorAll(".babinsa-rank").forEach((el) => { el.textContent = babinsa.rank; });
+  document.querySelectorAll(".babinsa-nrp").forEach((el) => { el.textContent = babinsa.nrp; });
+
+  const candidateNames = [];
+  if (babinsa.nrp) candidateNames.push(babinsa.nrp);
+  if (babinsa.name) {
+    candidateNames.push(babinsa.name);
+    candidateNames.push(`tanda tangan ${babinsa.name}`);
+    candidateNames.push(babinsa.name.replace(/\s+/g, "_"));
+    candidateNames.push(babinsa.name.replace(/\s+/g, ""));
+  }
+  if (babinsa.nrp) {
+    candidateNames.push(`tanda tangan ${babinsa.nrp}`);
+  }
+
+  // Pencarian dimulai dari data/babinsa, lalu ke folder lama
+  const candidates = candidateNames.length > 0 ? [
+    ...imagePaths("data/babinsa", candidateNames), // <--- Folder baru Anda
+    ...imagePaths("data/tanda tangan/Babinsa", candidateNames),
+    ...imagePaths(`data/tanda tangan/${village}`, candidateNames),
+    ...imagePaths("data/tanda tangan", candidateNames.map(n => `${village}/${n}`)),
+    ...imagePaths("data/tanda tangan", candidateNames)
   ] : [];
+
   document.querySelectorAll(".babinsa-signature-space").forEach((space) => {
     let sig = space.querySelector(".signature-image");
     if (!sig) {
@@ -364,9 +346,6 @@ function updateBabinsa() {
 
 function createBudgetRow(number) {
   const row = document.createElement("tr");
-  if ([1, 2, 3, 4, 6, 7, 8].includes(number)) {
-    row.classList.add("budget-row-no-bottom");
-  }
   const values = [
     { text: `${number}.`, editable: false },
     { text: "", editable: true },
@@ -389,44 +368,20 @@ for (let number = 1; number <= 9; number++) {
 
 initFrameInputs();
 
-const zipFolderInput = document.getElementById("local-folder-input");
-zipFolderInput.addEventListener("change", async () => {
-  const zipFiles = Array.from(zipFolderInput.files || [])
-    .filter((file) => /\.zip$/i.test(file.name))
-    .sort((a, b) =>
-      (a.webkitRelativePath || a.name).localeCompare(
-        b.webkitRelativePath || b.name,
-        "id",
-        { numeric: true, sensitivity: "base" }
-      )
-    );
-
-  if (!zipFiles.length) {
-    alert("Folder yang dipilih tidak berisi file ZIP.");
-    zipFolderInput.value = "";
-    return;
-  }
-  if (zipFiles.length > photoFrames.length) {
-    alert(`Folder berisi ${zipFiles.length} file ZIP. Maksimal ${photoFrames.length} ZIP untuk slot foto 1–${photoFrames.length}.`);
-    zipFolderInput.value = "";
-    return;
-  }
-
-  try {
-    let replaceDraft = true;
-    for (let index = 0; index < zipFiles.length; index++) {
-      const imported = await handleFrameZip(index, zipFiles[index], { replaceDraft });
-      if (imported) replaceDraft = false;
-    }
-  } finally {
-    zipFolderInput.value = "";
-  }
-});
+/* 
+ * Tanda tangan Danramil & Stempel:
+ * Jika Anda ingin menaruh Tanda tangan Danramil di data/danramil/, 
+ * skrip ini sudah mengantisipasinya.
+ */
+const danramilPaths = [
+  ...imagePaths("data/danramil", ["3910357550170", "Koramil/3910357550170"]),
+  ...imagePaths("data/tanda tangan", ["3910357550170", "Koramil/3910357550170"])
+];
 
 setImageFromCandidates(document.querySelector("#unit-stamp-image"), ["data/stempel/stempel.png"]);
 setImageFromCandidates(document.querySelector("#budget-unit-stamp-image"), ["data/stempel/stempel.png"]);
-setImageFromCandidates(document.querySelector("#commander-signature-image"), imagePaths("data/Koramil", ["3910357550170", "ttd"]));
-setImageFromCandidates(document.querySelector("#budget-commander-signature-image"), imagePaths("data/Koramil", ["3910357550170", "ttd"]));
+setImageFromCandidates(document.querySelector("#commander-signature-image"), danramilPaths);
+setImageFromCandidates(document.querySelector("#budget-commander-signature-image"), danramilPaths);
 
 monthSelect.addEventListener("change", () => { updateSelectionStyles(); updateReportPeriod(); });
 yearSelect.addEventListener("change", () => { updateSelectionStyles(); updateReportPeriod(); });
