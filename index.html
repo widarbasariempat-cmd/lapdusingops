@@ -13,6 +13,7 @@
       #draft-indicator, #pwa-install-button, #pwa-update-button, .pwa-control { display: none !important; }
       .date-controls:empty { display: none !important; }
       #upload-lampiran-button, #upload-attachments-button { display: none !important; }
+      #upload-txt-button { position: fixed; right: 24px; bottom: 78px; z-index: 9999; }
     </style>
 
     <script>
@@ -60,6 +61,9 @@
     <div class="date-controls" aria-label="Panel laporan">
       <span id="photo-status" role="status" style="display:none;"></span>
     </div>
+
+    <button id="upload-txt-button" class="print-button" type="button">📄 Unggah TXT</button>
+    <input id="txt-file-input" type="file" accept=".txt,text/plain" hidden />
 
     <button id="print-button" class="print-button floating-print-btn" type="button">🖨️ Cetak / Simpan PDF</button>
 

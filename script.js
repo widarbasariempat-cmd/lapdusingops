@@ -2,7 +2,11 @@ const monthNames = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
   "Juli", "Agustus", "September", "Oktober", "November", "Desember"
 ];
+const dayNames = [
+  "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"
+];
 const quarterNames = ["I", "II", "III", "IV"];
+
 const reportTypeSelect = document.querySelector("#report-type");
 const reportTypeOptions = reportTypeSelect ? {
   budget: reportTypeSelect.querySelector('option[value="budget"]'),
@@ -74,11 +78,21 @@ function initFrameInputs() {
 }
 
 /* ============================================================
- * PARSING TANGGAL UNTUK PENGURUTAN
+ * PARSING TANGGAL & FORMAT HARI INDONESIA
  * ============================================================ */
-function parseIndoDate(value) {
+function formatIndoDateWithDay(dateObj) {
+  if (!(dateObj instanceof Date) || isNaN(dateObj)) return "";
+  const day = dayNames[dateObj.getDay()];
+  const dd = String(dateObj.getDate()).padStart(2, "0");
+  const mm = monthNames[dateObj.getMonth()];
+  const yyyy = dateObj.getFullYear();
+  return `${day}, ${dd} ${mm} ${yyyy}`;
+}
+
+function parseDateFlexible(value) {
   if (!value) return null;
-  const text = String(value).trim();
+  let text = String(value).trim();
+  text = text.replace(/^(Minggu|Senin|Selasa|Rabu|Kamis|Jumat|Sabtu)\s*,?\s*/i, "");
 
   const named = text.match(/^(\d{1,2})\s+([\p{L}]+)\s+(\d{4})$/u);
   if (named) {
@@ -86,27 +100,36 @@ function parseIndoDate(value) {
       mo.toLocaleLowerCase("id-ID") === named[2].toLocaleLowerCase("id-ID")
     );
     if (monthIndex >= 0) {
-      return new Date(Number(named[3]), monthIndex, Number(named[1]));
+      const day = Number(named[1]);
+      const year = Number(named[3]);
+      const d = new Date(year, monthIndex, day);
+      if (d.getFullYear() === year && d.getMonth() === monthIndex && d.getDate() === day) return d;
     }
   }
 
   const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  if (iso) {
+    const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    if (!isNaN(d)) return d;
+  }
 
   const local = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
-  if (local) return new Date(Number(local[3]), Number(local[2]) - 1, Number(local[1]));
+  if (local) {
+    const d = new Date(Number(local[3]), Number(local[2]) - 1, Number(local[1]));
+    if (!isNaN(d)) return d;
+  }
 
   return null;
 }
 
 function getFrameDate(frameItem) {
   if (!frameItem) return null;
-  if (frameItem.meta && frameItem.meta.tanggal) {
-    const d = parseIndoDate(frameItem.meta.tanggal);
+  if (frameItem.txtLine && frameItem.txtLine.date) {
+    const d = parseDateFlexible(frameItem.txtLine.date);
     if (d) return d;
   }
-  if (frameItem.txtLine && frameItem.txtLine.date) {
-    const d = parseIndoDate(frameItem.txtLine.date);
+  if (frameItem.meta && frameItem.meta.tanggal) {
+    const d = parseDateFlexible(frameItem.meta.tanggal);
     if (d) return d;
   }
   return null;
@@ -120,7 +143,7 @@ function sortFramesByDate() {
 
   const indexed = frameData
     .map((item, idx) => ({ item, idx }))
-    .filter(({ item }) => item && item.photoBlob);
+    .filter(({ item }) => item && (item.photoBlob || item.txtLine));
 
   if (!indexed.length) return;
 
@@ -161,7 +184,7 @@ function renderAllFramesToDOM() {
     const preview = frame ? frame.querySelector(".photo-preview") : null;
     const budgetRow = allBudgetRows[index];
 
-    if (!item || !item.photoBlob) {
+    if (!item || (!item.photoBlob && !item.txtLine)) {
       if (preview) {
         if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
         preview.removeAttribute("src");
@@ -176,17 +199,22 @@ function renderAllFramesToDOM() {
       return;
     }
 
-    if (preview) {
+    if (item.photoBlob && preview) {
       if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
       const url = URL.createObjectURL(item.photoBlob);
       preview.dataset.objectUrl = url;
       preview.src = url;
       preview.hidden = false;
+      if (frame) frame.classList.add("has-image");
+    } else if (!item.photoBlob && frame) {
+      frame.classList.remove("has-image");
     }
-    if (frame) frame.classList.add("has-image");
 
     if (budgetRow) {
-      budgetRow.cells[1].textContent = item.txtLine?.date || item.meta?.tanggal || "";
+      let dateDisplay = item.txtLine?.date || item.meta?.tanggal || "";
+      const parsed = getFrameDate(item);
+      if (parsed) dateDisplay = formatIndoDateWithDay(parsed);
+      budgetRow.cells[1].textContent = dateDisplay;
       budgetRow.cells[2].textContent = item.txtLine?.narrative || "";
     }
   });
@@ -200,12 +228,11 @@ function renderAllFramesToDOM() {
 }
 
 /* ============================================================
- * AUTO HITAM-PUTIH HANYA UNTUK TANDA TANGAN
+ * AUTO HITAM-PUTIH HANYA TANDA TANGAN
  * STEMPEL TETAP BERWARNA ASLI
  * ============================================================ */
 function convertSignatureToBlackWhite(image) {
   if (!image || image.hidden || !image.complete || !image.naturalWidth) return;
-  // Jangan ubah stempel — biarkan berwarna
   if (image.classList.contains("stamp-image")) return;
 
   const w = image.naturalWidth;
@@ -271,7 +298,6 @@ function convertSignatureToBlackWhite(image) {
 
 function applyBlackWhiteToSignatures(root = document) {
   root.querySelectorAll(".signature-image").forEach((img) => {
-    // Lewati stempel — harus tetap berwarna
     if (img.classList.contains("stamp-image")) return;
     if (img.dataset.bwApplied === "1") return;
     if (img.hidden || !img.getAttribute("src")) return;
@@ -285,7 +311,8 @@ function applyBlackWhiteToSignatures(root = document) {
 }
 
 /* ============================================================
- * HANDLE ZIP PER FRAME
+ * HANDLE ZIP PER FRAME — GAMBAR + JSON (TANPA TXT)
+ * Babinsa diambil dari data/report-data.js berdasarkan desa
  * ============================================================ */
 async function handleFrameZip(frameIndex, zipFile) {
   const number = frameIndex + 1;
@@ -309,7 +336,7 @@ async function handleFrameZip(frameIndex, zipFile) {
           const r = parsed[0];
           meta = {
             koordinat: String(r.koordinat || "").trim(),
-            nama_desa: String(r.nama_desa || "").trim(),
+            nama_desa: String(r.nama_desa || r.desa || r.village || "").trim(),
             tanggal:   String(r.tanggal || "").trim(),
             waktu:     String(r.waktu || "").trim()
           };
@@ -318,34 +345,17 @@ async function handleFrameZip(frameIndex, zipFile) {
       } catch {}
     }
 
-    let txtLine = null;
-    for (const t of (archive.texts || [])) {
-      const clean = String(t.text || "").replace(/^\uFEFF/, "");
-      const firstLine = clean.split(/\r?\n/).find((l) => l.trim());
-      if (firstLine) {
-        const parts = firstLine.split("\t");
-        if (parts.length >= 2) {
-          txtLine = {
-            date: parts[0].trim(),
-            narrative: parts.slice(1).join("\t").trim()
-          };
-          break;
-        }
-      }
-    }
+    // File .txt di dalam ZIP tidak dibaca untuk uraian.
 
     if (!firstImage) {
       alert(`ZIP foto ${number} tidak memiliki gambar.`);
       return;
     }
 
-    frameData[frameIndex] = { photoBlob: firstImage.blob, meta, txtLine };
+    const existingTxtLine = frameData[frameIndex]?.txtLine || null;
+    frameData[frameIndex] = { photoBlob: firstImage.blob, meta, txtLine: existingTxtLine };
 
     if (meta) applyMetaToFilters(meta);
-    else if (txtLine?.narrative) {
-      const inferred = inferVillageFromNarrative(txtLine.narrative);
-      if (inferred) applyVillageToReport(inferred);
-    }
 
     sortFramesByDate();
     updateStatusText();
@@ -354,11 +364,120 @@ async function handleFrameZip(frameIndex, zipFile) {
   }
 }
 
+/* ============================================================
+ * HANDLE UPLOAD 1 FILE TXT → MASUK KE URAIAN KEGIATAN
+ * ============================================================ */
+function parseTxtToItems(text) {
+  const clean = String(text || "").replace(/^\uFEFF/, "");
+  const rawLines = clean.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const items = [];
+
+  rawLines.forEach((line) => {
+    let datePart = "";
+    let narrativePart = "";
+
+    if (line.includes("\t")) {
+      const parts = line.split("\t");
+      datePart = parts[0].trim();
+      narrativePart = parts.slice(1).join("\t").trim();
+    } else {
+      const m = line.match(/^((?:Minggu|Senin|Selasa|Rabu|Kamis|Jumat|Sabtu)?,?\s*\d{1,2}\s+[\p{L}]+\s+\d{4})\s+(.+)$/u);
+      if (m) {
+        datePart = m[1].trim();
+        narrativePart = m[2].trim();
+      } else {
+        narrativePart = line;
+      }
+    }
+
+    if (!datePart && !narrativePart) return;
+    const parsedDate = parseDateFlexible(datePart);
+    if (!parsedDate && !narrativePart) return;
+
+    items.push({
+      dateRaw: datePart,
+      date: parsedDate ? formatIndoDateWithDay(parsedDate) : datePart,
+      parsedDate,
+      narrative: narrativePart
+    });
+  });
+
+  items.sort((a, b) => {
+    if (a.parsedDate && b.parsedDate) return a.parsedDate.getTime() - b.parsedDate.getTime();
+    if (a.parsedDate && !b.parsedDate) return -1;
+    if (!a.parsedDate && b.parsedDate) return 1;
+    return 0;
+  });
+
+  return items.slice(0, 9);
+}
+
+async function handleTxtFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const items = parseTxtToItems(text);
+
+    if (!items.length) {
+      alert("File TXT kosong atau format tidak dikenali.");
+      return;
+    }
+
+    const existingPhotos = Array.isArray(frameData)
+      ? frameData.map((it) => (it && it.photoBlob ? it.photoBlob : null))
+      : Array.from({ length: 9 }, () => null);
+
+    const existingMetas = Array.isArray(frameData)
+      ? frameData.map((it) => (it && it.meta ? it.meta : null))
+      : Array.from({ length: 9 }, () => null);
+
+    const newFrameData = Array.from({ length: 9 }, () => null);
+    items.forEach((it, idx) => {
+      newFrameData[idx] = {
+        photoBlob: existingPhotos[idx] || null,
+        meta: existingMetas[idx] || null,
+        txtLine: { date: it.date, narrative: it.narrative }
+      };
+    });
+
+    for (let i = items.length; i < 9; i++) {
+      if (existingPhotos[i]) {
+        newFrameData[i] = {
+          photoBlob: existingPhotos[i],
+          meta: existingMetas[i] || null,
+          txtLine: null
+        };
+      }
+    }
+
+    frameData = newFrameData;
+    sortFramesByDate();
+    updateStatusText();
+
+    const first = items.find((it) => it.parsedDate) || items[0];
+    if (first?.parsedDate) {
+      currentMonthIndex = first.parsedDate.getMonth();
+      currentYearValue = first.parsedDate.getFullYear();
+      updateReportPeriod();
+    }
+
+    const inferredVillage =
+      items.map((it) => inferVillageFromNarrative(it.narrative)).find(Boolean) ||
+      inferVillageFromNarrative(first?.narrative || "");
+    if (inferredVillage) applyVillageToReport(inferredVillage);
+
+    try { window.DraftManager?.save?.(); } catch (e) {}
+  } catch (err) {
+    alert("Gagal membaca file TXT: " + err.message);
+  }
+}
+
 function updateBudgetRow(frameIndex, txtLine) {
   const allRows = Array.from(budgetDocument.querySelectorAll(".budget-table tbody tr"));
   const row = allRows[frameIndex];
   if (!row) return;
-  row.cells[1].textContent = txtLine?.date || "";
+  const parsed = parseDateFlexible(txtLine?.date);
+  row.cells[1].textContent = parsed ? formatIndoDateWithDay(parsed) : (txtLine?.date || "");
   row.cells[2].textContent = txtLine?.narrative || "";
 }
 
@@ -381,16 +500,10 @@ function applyVillageToReport(villageName) {
 
 function applyMetaToFilters(meta) {
   if (meta.tanggal) {
-    const m = meta.tanggal.trim().match(/^(\d{1,2})\s+([\p{L}]+)\s+(\d{4})$/u);
-    if (m) {
-      const monthIndex = monthNames.findIndex((mo) =>
-        mo.toLocaleLowerCase("id-ID") === m[2].toLocaleLowerCase("id-ID")
-      );
-      const year = Number(m[3]);
-      if (monthIndex >= 0) {
-        currentMonthIndex = monthIndex;
-        currentYearValue = year;
-      }
+    const parsed = parseDateFlexible(meta.tanggal);
+    if (parsed) {
+      currentMonthIndex = parsed.getMonth();
+      currentYearValue = parsed.getFullYear();
     }
   }
 
@@ -413,6 +526,14 @@ function inferVillageFromNarrative(narrative) {
 
   const match2 = text.match(/(?:di|ke|dari)\s+(?:Desa|Kelurahan)\s+([A-Za-z\s]+?)(?:\s*[,.]|\s+kecamatan|\s+kec\.|\s*$)/i);
   if (match2) return normalizeVillageName(match2[1]);
+
+  const match3 = text.match(/^Babinsa\s+([A-Za-z\s]+?)(?:\s+(?:rapat|komsos|pam|undangan|melaksanakan|menghadiri|ikut|hadir)\b|$)/i);
+  if (match3) {
+    const candidate = normalizeVillageName(match3[1]);
+    if (villageNames.some(v => v.toLocaleLowerCase("id-ID") === candidate.toLocaleLowerCase("id-ID"))) {
+      return candidate;
+    }
+  }
 
   return null;
 }
@@ -473,10 +594,7 @@ function setImageFromCandidates(image, candidates) {
       image.src = candidateUrl;
       image.hidden = false;
       image.parentElement.classList.add(className);
-      if (image.classList.contains("stamp-image")) {
-        // Stempel: tampilkan berwarna, jangan diubah
-        return;
-      }
+      if (image.classList.contains("stamp-image")) return;
       if (image.complete && image.naturalWidth > 0) {
         convertSignatureToBlackWhite(image);
       } else {
@@ -498,6 +616,9 @@ function imagePaths(folder, names) {
   }));
 }
 
+/* ============================================================
+ * BABINSA DIAMBIL DARI data/report-data.js
+ * ============================================================ */
 function updateBabinsa() {
   const village = currentVillage;
   const babinsa = (window.reportData.babinsaByVillage || {})[village] || { name: "", rank: "", nrp: "" };
@@ -563,6 +684,21 @@ for (let number = 1; number <= 9; number++) {
 }
 
 initFrameInputs();
+
+/* ============================================================
+ * TOMBOL UNGGAH TXT (KHUSUS URAIAN)
+ * ============================================================ */
+const uploadTxtButton = document.getElementById("upload-txt-button");
+const txtFileInput = document.getElementById("txt-file-input");
+
+if (uploadTxtButton && txtFileInput) {
+  uploadTxtButton.addEventListener("click", () => txtFileInput.click());
+  txtFileInput.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) await handleTxtFile(file);
+    e.target.value = "";
+  });
+}
 
 const danramilPaths = [
   ...imagePaths("data/danramil", ["3910357550170", "Koramil/3910357550170"]),
@@ -668,6 +804,7 @@ window.inferVillageFromNarrative = inferVillageFromNarrative;
 window.sortFramesByDate = sortFramesByDate;
 window.renderAllFramesToDOM = renderAllFramesToDOM;
 window.applyBlackWhiteToSignatures = applyBlackWhiteToSignatures;
+window.handleTxtFile = handleTxtFile;
 
 updateReportPeriod();
 updateBabinsa();

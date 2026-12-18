@@ -1,7 +1,6 @@
 /* =====================================================================
  * draft-manager.js — Draf otomatis (localStorage + IndexedDB untuk foto)
  * Menyimpan: periode, desa, isi tabel anggaran, caption foto, blob foto.
- * Setelah refresh, semua otomatis dipulihkan + urutan tanggal diterapkan.
  * ===================================================================== */
 (function () {
   "use strict";
@@ -16,7 +15,6 @@
   let isRestoring = false;
   let dbPromise   = null;
 
-  /* ---------- IndexedDB ---------- */
   function openDB() {
     if (dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
@@ -59,7 +57,6 @@
     });
   }
 
-  /* ---------- Util ---------- */
   const qs  = (s) => document.querySelector(s);
   const qsa = (s) => Array.from(document.querySelectorAll(s));
 
@@ -72,7 +69,6 @@
     });
   }
 
-  /* ---------- Kumpulkan data ---------- */
   function collectDraft() {
     const budgetRows = qsa("#budget-document .budget-table tbody tr").map((row) =>
       Array.from(row.cells).map((c) => c.textContent)
@@ -92,7 +88,9 @@
 
     const framesWithImage = [];
     if (Array.isArray(window.frameData)) {
-      window.frameData.forEach((it, i) => { if (it && it.photoBlob) framesWithImage.push(i); });
+      window.frameData.forEach((it, i) => {
+        if (it && (it.photoBlob || it.txtLine)) framesWithImage.push(i);
+      });
     }
 
     const sel = window.getReportSelectionState
@@ -110,18 +108,21 @@
     };
   }
 
-  /* ---------- Simpan blob foto ---------- */
   async function persistPhotosToIDB() {
     if (!Array.isArray(window.frameData)) return;
     for (let i = 0; i < window.frameData.length; i++) {
       const it = window.frameData[i];
-      if (!it || !it.photoBlob) { try { await idbDelete(i + 1); } catch (e) {} continue; }
+      if (!it || (!it.photoBlob && !it.txtLine)) {
+        try { await idbDelete(i + 1); } catch (e) {}
+        continue;
+      }
       try {
-        const buf = await blobToArrayBuffer(it.photoBlob);
+        let buf = null;
+        if (it.photoBlob) buf = await blobToArrayBuffer(it.photoBlob);
         await idbPut({
           id: i + 1,
           buffer: buf,
-          type: it.photoBlob.type || "image/jpeg",
+          type: it.photoBlob?.type || "image/jpeg",
           meta: it.meta || null,
           txtLine: it.txtLine || null,
           savedAt: Date.now()
@@ -144,7 +145,6 @@
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
   }
 
-  /* ---------- Pulihkan form ---------- */
   function restoreFormFields(draft) {
     if (window.setReportSelectionState) {
       window.setReportSelectionState({
@@ -204,7 +204,6 @@
     return "";
   }
 
-  /* ---------- Pulihkan foto ---------- */
   async function restorePhotosFromIDB() {
     let recs;
     try { recs = await idbGetAll(); } catch (e) { return; }
@@ -217,15 +216,20 @@
     for (const rec of recs) {
       const idx = rec.id - 1, frame = frames[idx];
       if (!frame) continue;
-      const blob = new Blob([rec.buffer], { type: rec.type || "image/jpeg" });
       const preview = frame.querySelector(".photo-preview");
       if (!preview) continue;
-      if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
-      const url = URL.createObjectURL(blob);
-      preview.dataset.objectUrl = url;
-      preview.src = url;
-      preview.hidden = false;
-      frame.classList.add("has-image");
+
+      let blob = null;
+      if (rec.buffer) {
+        blob = new Blob([rec.buffer], { type: rec.type || "image/jpeg" });
+        if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+        const url = URL.createObjectURL(blob);
+        preview.dataset.objectUrl = url;
+        preview.src = url;
+        preview.hidden = false;
+        frame.classList.add("has-image");
+      }
+
       window.frameData[idx] = { photoBlob: blob, meta: rec.meta || null, txtLine: rec.txtLine || null };
       const village = rec.meta?.nama_desa || window.inferVillageFromNarrative?.(rec.txtLine?.narrative);
       if (village) restoredVillages.add(village);
@@ -248,7 +252,6 @@
     if (typeof window.updateStatusText === "function") { try { window.updateStatusText(); } catch (e) {} }
   }
 
-  /* ---------- Pulihkan semua ---------- */
   async function restoreDraft() {
     const raw = localStorage.getItem(DRAFT_KEY);
     let draft = null;
@@ -277,7 +280,6 @@
     return false;
   }
 
-  /* ---------- Listener ---------- */
   function attachListeners() {
     qsa('#budget-document .budget-table td[contenteditable="true"]').forEach((cell) => {
       cell.addEventListener("input", scheduleSave);
