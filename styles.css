@@ -120,9 +120,11 @@ body { margin: 0; padding: 24px; background: #eeeae5; color: #181818; font-famil
   font-size: 11pt; line-height: 1.3; font-weight: 700;
 }
 
-/* ============ TABEL LAMPIRAN A ============ */
+/* ============ TABEL LAMPIRAN A (TANPA GARIS HORIZONTAL ANTAR BARIS) ============ */
 .budget-table {
   width: 100%; border-collapse: collapse; table-layout: fixed;
+  border-top: 1px solid #181818;
+  border-bottom: 1px solid #181818;
   font-family: var(--font-utama); font-size: 12pt; line-height: 1.15;
 }
 .budget-table col:nth-child(1) { width: 4%; }
@@ -130,7 +132,41 @@ body { margin: 0; padding: 24px; background: #eeeae5; color: #181818; font-famil
 .budget-table col:nth-child(3) { width: 48%; }
 .budget-table col:nth-child(4) { width: 12%; }
 .budget-table col:nth-child(5) { width: 15%; }
-.budget-table th, .budget-table td { border: 1px solid #181818; padding: 1.2mm; }
+
+/* Hanya garis vertikal yang tampak di body */
+.budget-table th,
+.budget-table td {
+  border: 0;
+  border-left: 1px solid #181818;
+  border-right: 1px solid #181818;
+  padding: 1.2mm;
+}
+.budget-table th:first-child,
+.budget-table td:first-child { border-left: 1px solid #181818; }
+.budget-table th:last-child,
+.budget-table td:last-child { border-right: 1px solid #181818; }
+
+/* Header atas & baris nomor kolom tetap dibatasi garis horizontal */
+.budget-table thead tr:first-child th {
+  border-top: 1px solid #181818;
+  border-bottom: 1px solid #181818;
+}
+.budget-table thead tr.budget-column-numbers th {
+  border-bottom: 1px solid #181818;
+}
+
+/* Body: tanpa garis horizontal, hanya vertikal */
+.budget-table tbody td {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  border-left: 1px solid #181818 !important;
+  border-right: 1px solid #181818 !important;
+}
+/* Baris terakhir tetap punya garis bawah hitam sebagai penutup tabel */
+.budget-table tbody tr:last-child td {
+  border-bottom: 1px solid #181818 !important;
+}
+
 .budget-table th { font-family: var(--font-utama); font-size: 11pt; font-weight: 700; text-align: center; vertical-align: middle; }
 .budget-table thead th { padding: 1mm; }
 .budget-table .budget-column-numbers th { padding: 0.6mm; font-size: 11pt; font-weight: 400; }
@@ -142,26 +178,19 @@ body { margin: 0; padding: 24px; background: #eeeae5; color: #181818; font-famil
 .budget-page-two .budget-table { margin-top: 3mm; }
 .budget-signatures { margin-top: 7mm; }
 
-/* Garis horizontal antar baris di SEMUA kolom Lampiran A → putih */
-.budget-table tbody td { border-top-color: #fff; border-bottom-color: #fff; }
-/* Baris pertama tetap punya garis atas hitam */
-.budget-table tbody tr:first-child td { border-top-color: #181818; }
-/* Baris terakhir tetap punya garis bawah hitam */
-.budget-table tbody tr:last-child td { border-bottom-color: #181818; }
-
 /* ============ GRID FOTO ============ */
 .photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3mm; }
 .first-grid { display: flex; flex-direction: column; gap: 6mm; }
-.photo-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 60mm; border: 1px solid #555; }
-.first-grid .photo-card { display: flex; flex-direction: column; border: 0; border-right: 1px solid #555; }
+.photo-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 60mm; border: 2px solid #222; }
+.first-grid .photo-card { display: flex; flex-direction: column; border: 0; border-right: 2px solid #222; }
 .first-grid .photo-card:last-child { border-right: 0; }
-.first-grid .photo-number { flex: 0 0 18px; border-bottom-color: #555; }
-.photo-card { min-width: 0; border: 1px solid #555; padding: 0; }
-.photo-number { height: 18px; margin: 0; border-bottom: 1px solid #555; text-align: center; font-family: var(--font-utama); font-size: 12pt; font-weight: 700; line-height: 18px; }
+.first-grid .photo-number { flex: 0 0 18px; border-bottom: 2px solid #222; }
+.photo-card { min-width: 0; border: 2px solid #222; padding: 0; }
+.photo-number { height: 18px; margin: 0; border-bottom: 2px solid #222; text-align: center; font-family: var(--font-utama); font-size: 12pt; font-weight: 700; line-height: 18px; }
 .photo-frame { position: relative; height: calc(100% - 18px); min-height: 0; overflow: hidden; border: 0; background: #fff; }
 .first-grid .photo-frame { height: auto; flex: 1; }
-.second-grid { grid-template-rows: 60mm; width: 100%; margin-top: 3mm; gap: 0; border-top: 1px solid #555; border-left: 1px solid #555; }
-.second-grid .photo-card { border: 0; border-right: 1px solid #555; border-bottom: 1px solid #555; }
+.second-grid { grid-template-rows: 60mm; width: 100%; margin-top: 3mm; gap: 0; border-top: 2px solid #222; border-left: 2px solid #222; }
+.second-grid .photo-card { border: 0; border-right: 2px solid #222; border-bottom: 2px solid #222; }
 .second-grid .photo-frame { height: calc(100% - 18px); }
 .page-number { margin-top: 3mm; text-align: center; font-family: var(--font-utama); font-size: 12pt; font-weight: 700; }
 
@@ -236,34 +265,31 @@ img[hidden] { display: none; }
   .budget-page-one .budget-table, .budget-page-one .budget-table tr { break-inside: avoid; page-break-inside: avoid; }
   .budget-page-one .budget-table tbody tr { height: 14mm; }
   .budget-table td[contenteditable="true"]:focus { outline: none; }
+
+  /* Tabel Lampiran A saat cetak: vertikal solid, horizontal antar baris dihilangkan */
+  .budget-table th,
+  .budget-table td {
+    border-top: 0 !important;
+    border-bottom: 0 !important;
+    border-left: 1px solid #181818 !important;
+    border-right: 1px solid #181818 !important;
+  }
+  .budget-table thead tr:first-child th {
+    border-top: 1px solid #181818 !important;
+    border-bottom: 1px solid #181818 !important;
+  }
+  .budget-table thead tr.budget-column-numbers th {
+    border-bottom: 1px solid #181818 !important;
+  }
+  .budget-table tbody tr:last-child td {
+    border-bottom: 1px solid #181818 !important;
+  }
+
   .asset-placeholder { font-size: 12pt; }
   #photo-document .photo-caption { display: flex !important; background: transparent !important; font-size: 11pt !important; font-family: var(--font-utama) !important; color: #fff !important; }
   #photo-document .photo-caption span, #photo-document .photo-caption .cap-babinsa, #photo-document .photo-caption .cap-koordinat, #photo-document .photo-caption .cap-waktu { font-family: var(--font-utama) !important; font-size: 11pt !important; color: #fff !important; background: transparent !important; -webkit-text-stroke: 0 !important; text-shadow: none !important; }
-}
-/* ===== Pertebal garis kotak slot foto ===== */
-#photo-document .photo-row,
-#photo-document .photo-card,
-#photo-document .photo-number,
-#photo-document .photo-frame,
-#photo-document .second-grid,
-#photo-document .second-grid .photo-card {
-  border-color: #222 !important;
-  border-width: 2px !important;
-}
 
-/* Garis pemisah antar kartu di baris pertama tetap tipis di dalam */
-#photo-document .first-grid .photo-card {
-  border-width: 0 2px 0 0 !important;
-}
-#photo-document .first-grid .photo-card:last-child {
-  border-right-width: 0 !important;
-}
-#photo-document .first-grid .photo-number {
-  border-bottom-width: 2px !important;
-}
-
-/* Jaga ketebalan yang sama saat dicetak */
-@media print {
+  /* Ketebalan garis kotak slot foto Lampiran B tetap 2px */
   #photo-document .photo-row,
   #photo-document .photo-card,
   #photo-document .photo-number,
@@ -274,5 +300,14 @@ img[hidden] { display: none; }
     border-width: 2px !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+  #photo-document .first-grid .photo-card {
+    border-width: 0 2px 0 0 !important;
+  }
+  #photo-document .first-grid .photo-card:last-child {
+    border-right-width: 0 !important;
+  }
+  #photo-document .first-grid .photo-number {
+    border-bottom-width: 2px !important;
   }
 }
