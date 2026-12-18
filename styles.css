@@ -120,12 +120,15 @@ body { margin: 0; padding: 24px; background: #eeeae5; color: #181818; font-famil
   font-size: 11pt; line-height: 1.3; font-weight: 700;
 }
 
-/* ============ TABEL LAMPIRAN A (TANPA GARIS HORIZONTAL ANTAR BARIS) ============ */
+/* ============ TABEL LAMPIRAN A ============ */
 .budget-table {
-  width: 100%; border-collapse: collapse; table-layout: fixed;
-  border-top: 1px solid #181818;
-  border-bottom: 1px solid #181818;
-  font-family: var(--font-utama); font-size: 12pt; line-height: 1.15;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: var(--font-utama);
+  font-size: 12pt;
+  line-height: 1.15;
+  background: #fff;
 }
 .budget-table col:nth-child(1) { width: 4%; }
 .budget-table col:nth-child(2) { width: 21%; }
@@ -133,20 +136,17 @@ body { margin: 0; padding: 24px; background: #eeeae5; color: #181818; font-famil
 .budget-table col:nth-child(4) { width: 12%; }
 .budget-table col:nth-child(5) { width: 15%; }
 
-/* Hanya garis vertikal yang tampak di body */
+/* Semua sel: tanpa border horizontal, hanya vertikal hitam */
 .budget-table th,
 .budget-table td {
   border: 0;
   border-left: 1px solid #181818;
   border-right: 1px solid #181818;
-  padding: 1.2mm;
+  padding: 1.4mm 1.2mm;
+  background: #fff;
 }
-.budget-table th:first-child,
-.budget-table td:first-child { border-left: 1px solid #181818; }
-.budget-table th:last-child,
-.budget-table td:last-child { border-right: 1px solid #181818; }
 
-/* Header atas & baris nomor kolom tetap dibatasi garis horizontal */
+/* Header: bingkai atas & garis bawah judul kolom */
 .budget-table thead tr:first-child th {
   border-top: 1px solid #181818;
   border-bottom: 1px solid #181818;
@@ -155,25 +155,42 @@ body { margin: 0; padding: 24px; background: #eeeae5; color: #181818; font-famil
   border-bottom: 1px solid #181818;
 }
 
-/* Body: tanpa garis horizontal, hanya vertikal */
+/* Body: tegaskan lagi tidak ada border atas/bawah */
 .budget-table tbody td {
   border-top: 0 !important;
   border-bottom: 0 !important;
   border-left: 1px solid #181818 !important;
   border-right: 1px solid #181818 !important;
 }
-/* Baris terakhir tetap punya garis bawah hitam sebagai penutup tabel */
+
+/* Baris terakhir: garis penutup bawah */
 .budget-table tbody tr:last-child td {
   border-bottom: 1px solid #181818 !important;
 }
 
-.budget-table th { font-family: var(--font-utama); font-size: 11pt; font-weight: 700; text-align: center; vertical-align: middle; }
+/* Jangan memaksa tinggi baris (sumber celah putih) */
+.budget-table tbody tr {
+  height: auto !important;
+}
+
+.budget-table th {
+  font-family: var(--font-utama);
+  font-size: 11pt;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+}
 .budget-table thead th { padding: 1mm; }
 .budget-table .budget-column-numbers th { padding: 0.6mm; font-size: 11pt; font-weight: 400; }
-.budget-table tbody tr { height: 18mm; }
-.budget-table tbody td { vertical-align: top; overflow-wrap: anywhere; font-family: var(--font-utama); font-size: 12pt; }
+.budget-table tbody td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  font-family: var(--font-utama);
+  font-size: 12pt;
+}
 .budget-table tbody td:nth-child(3) { text-align: justify; text-justify: inter-word; }
-.budget-table tbody td:first-child, .budget-table tbody td:nth-child(4) { text-align: center; }
+.budget-table tbody td:first-child,
+.budget-table tbody td:nth-child(4) { text-align: center; }
 .budget-table td[contenteditable="true"]:focus { outline: 2px solid #245c3b; outline-offset: -2px; }
 .budget-page-two .budget-table { margin-top: 3mm; }
 .budget-signatures { margin-top: 7mm; }
@@ -263,16 +280,16 @@ img[hidden] { display: none; }
   .budget-page-one .budget-header { min-height: 0; }
   .budget-page-one .budget-title { margin: 8px 0 10px; line-height: 1.15; }
   .budget-page-one .budget-table, .budget-page-one .budget-table tr { break-inside: avoid; page-break-inside: avoid; }
-  .budget-page-one .budget-table tbody tr { height: 14mm; }
   .budget-table td[contenteditable="true"]:focus { outline: none; }
 
-  /* Tabel Lampiran A saat cetak: vertikal solid, horizontal antar baris dihilangkan */
+  /* Tabel Lampiran A saat cetak: vertikal solid, tanpa garis horizontal antar baris */
   .budget-table th,
   .budget-table td {
     border-top: 0 !important;
     border-bottom: 0 !important;
     border-left: 1px solid #181818 !important;
     border-right: 1px solid #181818 !important;
+    background: #fff !important;
   }
   .budget-table thead tr:first-child th {
     border-top: 1px solid #181818 !important;
