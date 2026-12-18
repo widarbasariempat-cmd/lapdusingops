@@ -240,3 +240,39 @@ img[hidden] { display: none; }
   #photo-document .photo-caption { display: flex !important; background: transparent !important; font-size: 11pt !important; font-family: var(--font-utama) !important; color: #fff !important; }
   #photo-document .photo-caption span, #photo-document .photo-caption .cap-babinsa, #photo-document .photo-caption .cap-koordinat, #photo-document .photo-caption .cap-waktu { font-family: var(--font-utama) !important; font-size: 11pt !important; color: #fff !important; background: transparent !important; -webkit-text-stroke: 0 !important; text-shadow: none !important; }
 }
+/* ===== Pertebal garis kotak slot foto ===== */
+#photo-document .photo-row,
+#photo-document .photo-card,
+#photo-document .photo-number,
+#photo-document .photo-frame,
+#photo-document .second-grid,
+#photo-document .second-grid .photo-card {
+  border-color: #222 !important;
+  border-width: 2px !important;
+}
+
+/* Garis pemisah antar kartu di baris pertama tetap tipis di dalam */
+#photo-document .first-grid .photo-card {
+  border-width: 0 2px 0 0 !important;
+}
+#photo-document .first-grid .photo-card:last-child {
+  border-right-width: 0 !important;
+}
+#photo-document .first-grid .photo-number {
+  border-bottom-width: 2px !important;
+}
+
+/* Jaga ketebalan yang sama saat dicetak */
+@media print {
+  #photo-document .photo-row,
+  #photo-document .photo-card,
+  #photo-document .photo-number,
+  #photo-document .photo-frame,
+  #photo-document .second-grid,
+  #photo-document .second-grid .photo-card {
+    border-color: #222 !important;
+    border-width: 2px !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
