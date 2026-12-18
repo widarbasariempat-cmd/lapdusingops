@@ -1,7 +1,7 @@
 /* =====================================================================
  * draft-manager.js — Draf otomatis (localStorage + IndexedDB untuk foto)
- * Menyimpan: dropdown, isi tabel anggaran, caption foto, dan blob foto.
- * Setelah refresh, semua otomatis dipulihkan.
+ * Menyimpan: periode, desa, isi tabel anggaran, caption foto, blob foto.
+ * Setelah refresh, semua otomatis dipulihkan + urutan tanggal diterapkan.
  * ===================================================================== */
 (function () {
   "use strict";
@@ -49,15 +49,6 @@
       rq.onerror   = () => rej(rq.error);
     });
   }
-  async function idbClear() {
-    const db = await openDB();
-    return new Promise((res, rej) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).clear();
-      tx.oncomplete = () => res();
-      tx.onerror    = () => rej(tx.error);
-    });
-  }
   async function idbDelete(id) {
     const db = await openDB();
     return new Promise((res, rej) => {
@@ -71,16 +62,6 @@
   /* ---------- Util ---------- */
   const qs  = (s) => document.querySelector(s);
   const qsa = (s) => Array.from(document.querySelectorAll(s));
-
-  function showToast(msg, type) {
-    let t = document.getElementById("draft-toast");
-    if (!t) { t = document.createElement("div"); t.id = "draft-toast"; document.body.appendChild(t); }
-    t.className = "draft-toast " + (type || "info");
-    t.textContent = msg;
-    t.classList.add("show");
-    clearTimeout(t._h);
-    t._h = setTimeout(() => t.classList.remove("show"), 3000);
-  }
 
   function blobToArrayBuffer(blob) {
     return new Promise((res, rej) => {
@@ -114,12 +95,18 @@
       window.frameData.forEach((it, i) => { if (it && it.photoBlob) framesWithImage.push(i); });
     }
 
+    const sel = window.getReportSelectionState
+      ? window.getReportSelectionState()
+      : { month: "", year: "", village: "" };
+
     return {
       savedAt: new Date().toISOString(),
-      month:   qs("#report-month")   ? qs("#report-month").value   : "",
-      year:    qs("#report-year")    ? qs("#report-year").value    : "",
-      village: qs("#report-village") ? qs("#report-village").value : "",
-      budgetRows, photoMeta, framesWithImage
+      month: sel.month,
+      year: sel.year,
+      village: sel.village,
+      budgetRows,
+      photoMeta,
+      framesWithImage
     };
   }
 
@@ -157,27 +144,15 @@
     saveTimer = setTimeout(saveNow, SAVE_DELAY);
   }
 
-  /* ---------- Pulihkan dropdown/tabel/caption ---------- */
+  /* ---------- Pulihkan form ---------- */
   function restoreFormFields(draft) {
-    const mSel = qs("#report-month");
-    const ySel = qs("#report-year");
-    const vSel = qs("#report-village");
-
-    if (draft.year && ySel && !Array.from(ySel.options).some((o) => o.value === String(draft.year))) {
-      const o = document.createElement("option");
-      o.value = String(draft.year); o.textContent = String(draft.year);
-      ySel.appendChild(o);
+    if (window.setReportSelectionState) {
+      window.setReportSelectionState({
+        month: draft.month,
+        year: draft.year,
+        village: draft.village
+      });
     }
-    if (draft.month   && mSel) mSel.value = draft.month;
-    if (draft.year    && ySel) ySel.value = String(draft.year);
-    if (draft.village && vSel) vSel.value = draft.village;
-
-    try {
-      if (typeof window.updateReportPeriod    === "function") window.updateReportPeriod();
-      if (typeof window.updateSelectionStyles === "function") window.updateSelectionStyles();
-      if (typeof window.updateBabinsa         === "function") window.updateBabinsa();
-      if (typeof window.applyVillage === "function" && draft.village) window.applyVillage(draft.village);
-    } catch (e) {}
 
     if (Array.isArray(draft.budgetRows)) {
       const rows = qsa("#budget-document .budget-table tbody tr");
@@ -197,15 +172,36 @@
   }
 
   function applyRestoredVillage(village) {
-    const villageSelect = qs("#report-village");
-    if (!villageSelect || villageSelect.value ||
-        !Array.from(villageSelect.options).some((option) => option.value === village)) return false;
+    if (!village) return false;
+    if (window.setReportSelectionState) {
+      window.setReportSelectionState({ village });
+      return true;
+    }
+    return false;
+  }
 
-    villageSelect.value = village;
-    if (typeof window.updateBabinsa === "function") window.updateBabinsa();
-    if (typeof window.updateSelectionStyles === "function") window.updateSelectionStyles();
-    if (typeof window.applyVillage === "function") window.applyVillage(village);
-    return true;
+  function inferRestoredVillage(draft) {
+    if (!draft) return "";
+    if (draft.village) return draft.village;
+
+    if (draft.photoMeta && typeof draft.photoMeta === "object") {
+      const set = new Set();
+      Object.values(draft.photoMeta).forEach((m) => {
+        if (m && m.nama_desa) set.add(m.nama_desa);
+      });
+      if (set.size === 1) return [...set][0];
+    }
+
+    if (Array.isArray(draft.budgetRows)) {
+      const set = new Set();
+      draft.budgetRows.forEach((cells) => {
+        const inferred = window.inferVillageFromNarrative?.(cells[2]);
+        if (inferred) set.add(inferred);
+      });
+      if (set.size === 1) return [...set][0];
+    }
+
+    return "";
   }
 
   /* ---------- Pulihkan foto ---------- */
@@ -238,8 +234,12 @@
       }
     }
 
+    if (typeof window.sortFramesByDate === "function") {
+      window.sortFramesByDate();
+    }
+
     const villageApplied = restoredVillages.size === 1 && applyRestoredVillage([...restoredVillages][0]);
-    if (!villageApplied && typeof window.updateBabinsa === "function") window.updateBabinsa();
+    if (!villageApplied && typeof window.refreshReportDisplay === "function") window.refreshReportDisplay();
 
     if (typeof window.PhotoJson !== "undefined" && window.PhotoJson.refreshAllCaptions) {
       setTimeout(() => window.PhotoJson.refreshAllCaptions(), 250);
@@ -255,76 +255,30 @@
     if (raw) { try { draft = JSON.parse(raw); } catch (e) {} }
 
     isRestoring = true;
-    if (draft) restoreFormFields(draft);
-    await restorePhotosFromIDB();
-    if (draft && !draft.village && Array.isArray(draft.budgetRows)) {
-      const restoredVillages = new Set(draft.budgetRows
-        .map((cells) => window.inferVillageFromNarrative?.(cells[2]))
-        .filter(Boolean));
-      if (restoredVillages.size === 1) applyRestoredVillage([...restoredVillages][0]);
+    if (draft) {
+      const inferredVillage = inferRestoredVillage(draft);
+      if (inferredVillage) draft.village = inferredVillage;
+      restoreFormFields(draft);
     }
+
+    await restorePhotosFromIDB();
+
+    if (draft) {
+      const finalVillage = inferRestoredVillage(draft);
+      if (finalVillage) applyRestoredVillage(finalVillage);
+      else if (typeof window.refreshReportDisplay === "function") window.refreshReportDisplay();
+    }
+
     isRestoring = false;
 
     if (draft) {
-      const n = draft.framesWithImage ? draft.framesWithImage.length : 0;
-      showToast(`Draf dipulihkan${n ? " (" + n + " foto)" : ""}.`, "info");
       return true;
     }
     return false;
   }
 
-  /* ---------- Hapus semua ---------- */
-  async function clearDraft(showMsg) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-    try {
-      await idbClear();
-    } catch (e) {
-      console.warn("[draft] foto lama gagal dihapus:", e);
-      throw e;
-    }
-    localStorage.removeItem(DRAFT_KEY);
-
-    const monthSelect = qs("#report-month");
-    const yearSelect = qs("#report-year");
-    const villageSelect = qs("#report-village");
-    if (monthSelect) monthSelect.value = String(new Date().getMonth());
-    if (yearSelect) yearSelect.value = String(new Date().getFullYear());
-    if (villageSelect) villageSelect.value = "";
-    if (typeof window.updateReportPeriod === "function") window.updateReportPeriod();
-    if (typeof window.updateSelectionStyles === "function") window.updateSelectionStyles();
-    if (typeof window.updateBabinsa === "function") window.updateBabinsa();
-
-    qsa("#photo-document .photo-frame").forEach((frame) => {
-      const p = frame.querySelector(".photo-preview");
-      if (p) {
-        if (p.dataset.objectUrl) URL.revokeObjectURL(p.dataset.objectUrl);
-        p.removeAttribute("src"); p.hidden = true;
-      }
-      frame.classList.remove("has-image");
-      const cap = frame.querySelector(".photo-caption");
-      if (cap) cap.remove();
-    });
-
-    qsa("#budget-document .budget-table tbody tr").forEach((row) => {
-      if (row.cells[1]) row.cells[1].textContent = "";
-      if (row.cells[2]) row.cells[2].textContent = "";
-      if (row.cells[3]) row.cells[3].textContent = "Rp. 100.000,-";
-      if (row.cells[4]) row.cells[4].textContent = "Kegiatan berjalan dengan tertib, aman dan lancar.";
-    });
-
-    if (Array.isArray(window.frameData)) window.frameData = Array.from({ length: 9 }, () => null);
-    if (window.photoMetadataByNumber) window.photoMetadataByNumber.clear();
-
-    if (showMsg !== false) showToast("Draf dihapus. Formulir siap dari awal.", "success");
-  }
-
   /* ---------- Listener ---------- */
   function attachListeners() {
-    ["#report-month", "#report-year", "#report-village"].forEach((s) => {
-      const el = qs(s); if (el) el.addEventListener("change", scheduleSave);
-    });
-
     qsa('#budget-document .budget-table td[contenteditable="true"]').forEach((cell) => {
       cell.addEventListener("input", scheduleSave);
       cell.addEventListener("blur",  scheduleSave);
@@ -340,19 +294,14 @@
       window.handleFrameZip._draftWrapped = true;
     }
 
-    window.addEventListener("afterprint", () => {
-      setTimeout(() => {
-        if (localStorage.getItem(DRAFT_KEY) &&
-            confirm("Laporan sudah dicetak. Hapus draf agar bersih untuk laporan berikutnya?"))
-          clearDraft(true).catch((e) => {
-            showToast("Draf gagal dihapus. Silakan coba lagi.", "error");
-            console.warn("[draft] hapus gagal:", e);
-          });
-      }, 500);
-    });
-
     window.addEventListener("beforeunload", () => {
-      if (!isRestoring) { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(collectDraft())); } catch (e) {} }
+      if (!isRestoring) {
+        try {
+          const sel = window.getReportSelectionState ? window.getReportSelectionState() : {};
+          const draft = Object.assign(collectDraft(), sel);
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        } catch (e) {}
+      }
     });
   }
 
@@ -367,7 +316,8 @@
   else window.addEventListener("DOMContentLoaded", init);
 
   window.DraftManager = {
-    save: saveNow, restore: restoreDraft, clear: clearDraft,
+    save: saveNow,
+    restore: restoreDraft,
     get: () => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch { return null; } }
   };
 })();

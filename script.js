@@ -3,14 +3,11 @@ const monthNames = [
   "Juli", "Agustus", "September", "Oktober", "November", "Desember"
 ];
 const quarterNames = ["I", "II", "III", "IV"];
-const monthSelect = document.querySelector("#report-month");
-const yearSelect = document.querySelector("#report-year");
-const villageSelect = document.querySelector("#report-village");
 const reportTypeSelect = document.querySelector("#report-type");
-const reportTypeOptions = {
+const reportTypeOptions = reportTypeSelect ? {
   budget: reportTypeSelect.querySelector('option[value="budget"]'),
   photos: reportTypeSelect.querySelector('option[value="photos"]')
-};
+} : {};
 const reportTypeLabels = {
   budget: "Rincian dukungan anggaran",
   photos: "Dokumentasi foto"
@@ -20,15 +17,22 @@ const photoStatus = document.querySelector("#photo-status");
 const photoFrames = Array.from(document.querySelectorAll(".photo-frame"));
 const reportDocument = document.querySelector("#photo-document");
 const budgetDocument = document.querySelector("#budget-document");
-const yearControl = document.querySelector("#year-control");
-const villageControl = document.querySelector("#village-control");
 const selectionWarningDialog = document.querySelector("#selection-warning-dialog");
 const now = new Date();
 const currentYear = now.getFullYear();
 const signatureExtensions = ["png", "jpg", "jpeg", "webp"];
 
-let frameData = []; 
-let selectedReportType = "budget";
+let frameData = [];
+let currentMonthIndex = now.getMonth();
+let currentYearValue = currentYear;
+let currentVillage = "";
+
+if (!window.reportData) throw new Error("Data laporan tidak ditemukan.");
+
+const villageNames = window.reportData.villageOrder || [
+  ...(window.reportData.desaList || []),
+  ...(window.reportData.kelurahanList || [])
+];
 
 function initFrameInputs() {
   frameData = Array.from({ length: 9 }, () => null);
@@ -69,6 +73,220 @@ function initFrameInputs() {
   });
 }
 
+/* ============================================================
+ * PARSING TANGGAL UNTUK PENGURUTAN
+ * ============================================================ */
+function parseIndoDate(value) {
+  if (!value) return null;
+  const text = String(value).trim();
+
+  const named = text.match(/^(\d{1,2})\s+([\p{L}]+)\s+(\d{4})$/u);
+  if (named) {
+    const monthIndex = monthNames.findIndex((mo) =>
+      mo.toLocaleLowerCase("id-ID") === named[2].toLocaleLowerCase("id-ID")
+    );
+    if (monthIndex >= 0) {
+      return new Date(Number(named[3]), monthIndex, Number(named[1]));
+    }
+  }
+
+  const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+
+  const local = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (local) return new Date(Number(local[3]), Number(local[2]) - 1, Number(local[1]));
+
+  return null;
+}
+
+function getFrameDate(frameItem) {
+  if (!frameItem) return null;
+  if (frameItem.meta && frameItem.meta.tanggal) {
+    const d = parseIndoDate(frameItem.meta.tanggal);
+    if (d) return d;
+  }
+  if (frameItem.txtLine && frameItem.txtLine.date) {
+    const d = parseIndoDate(frameItem.txtLine.date);
+    if (d) return d;
+  }
+  return null;
+}
+
+/* ============================================================
+ * URUTKAN SEMUA FRAME BERDASARKAN TANGGAL (TERMUDA DULUAN)
+ * ============================================================ */
+function sortFramesByDate() {
+  if (!Array.isArray(frameData)) return;
+
+  const indexed = frameData
+    .map((item, idx) => ({ item, idx }))
+    .filter(({ item }) => item && item.photoBlob);
+
+  if (!indexed.length) return;
+
+  indexed.sort((a, b) => {
+    const da = getFrameDate(a.item);
+    const db = getFrameDate(b.item);
+    if (da && db) return da.getTime() - db.getTime();
+    if (da && !db) return -1;
+    if (!da && db) return 1;
+    return a.idx - b.idx;
+  });
+
+  const newFrameData = Array.from({ length: 9 }, () => null);
+  indexed.forEach(({ item }, newIdx) => {
+    if (newIdx < 9) newFrameData[newIdx] = item;
+  });
+  frameData = newFrameData;
+
+  if (window.photoMetadataByNumber) {
+    const newMeta = new Map();
+    frameData.forEach((item, idx) => {
+      if (item && item.meta) newMeta.set(idx + 1, item.meta);
+    });
+    window.photoMetadataByNumber = newMeta;
+  }
+
+  renderAllFramesToDOM();
+}
+
+/* ============================================================
+ * RENDER ULANG SEMUA FRAME KE DOM (LAMPIRAN A & B)
+ * ============================================================ */
+function renderAllFramesToDOM() {
+  const allBudgetRows = Array.from(budgetDocument.querySelectorAll(".budget-table tbody tr"));
+
+  frameData.forEach((item, index) => {
+    const frame = photoFrames[index];
+    const preview = frame ? frame.querySelector(".photo-preview") : null;
+    const budgetRow = allBudgetRows[index];
+
+    if (!item || !item.photoBlob) {
+      if (preview) {
+        if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+        preview.removeAttribute("src");
+        preview.hidden = true;
+        preview.dataset.objectUrl = "";
+      }
+      if (frame) frame.classList.remove("has-image");
+      if (budgetRow) {
+        budgetRow.cells[1].textContent = "";
+        budgetRow.cells[2].textContent = "";
+      }
+      return;
+    }
+
+    if (preview) {
+      if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+      const url = URL.createObjectURL(item.photoBlob);
+      preview.dataset.objectUrl = url;
+      preview.src = url;
+      preview.hidden = false;
+    }
+    if (frame) frame.classList.add("has-image");
+
+    if (budgetRow) {
+      budgetRow.cells[1].textContent = item.txtLine?.date || item.meta?.tanggal || "";
+      budgetRow.cells[2].textContent = item.txtLine?.narrative || "";
+    }
+  });
+
+  if (typeof window.PhotoJson !== "undefined" && window.PhotoJson.refreshAllCaptions) {
+    setTimeout(() => window.PhotoJson.refreshAllCaptions(), 100);
+    setTimeout(() => window.PhotoJson.refreshAllCaptions(), 400);
+  }
+
+  updateStatusText();
+}
+
+/* ============================================================
+ * AUTO HITAM-PUTIH HANYA UNTUK TANDA TANGAN
+ * STEMPEL TETAP BERWARNA ASLI
+ * ============================================================ */
+function convertSignatureToBlackWhite(image) {
+  if (!image || image.hidden || !image.complete || !image.naturalWidth) return;
+  // Jangan ubah stempel — biarkan berwarna
+  if (image.classList.contains("stamp-image")) return;
+
+  const w = image.naturalWidth;
+  const h = image.naturalHeight;
+  if (!w || !h) return;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return;
+
+  ctx.drawImage(image, 0, 0, w, h);
+  let imgData;
+  try {
+    imgData = ctx.getImageData(0, 0, w, h);
+  } catch (e) {
+    return;
+  }
+
+  const data = imgData.data;
+
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3];
+    if (a < 15) continue;
+    const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    sum += lum;
+    count++;
+  }
+  if (!count) return;
+  const avgLum = sum / count;
+
+  const threshold = Math.max(80, Math.min(205, avgLum - 15));
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+    if (a < 15) {
+      data[i + 3] = 0;
+      continue;
+    }
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+    if (lum <= threshold) {
+      data[i] = 0;
+      data[i + 1] = 0;
+      data[i + 2] = 0;
+      data[i + 3] = Math.min(255, Math.max(180, a));
+    } else {
+      data[i + 3] = 0;
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+
+  const dataUrl = canvas.toDataURL("image/png");
+  image.dataset.bwApplied = "1";
+  image.onload = null;
+  image.onerror = null;
+  image.src = dataUrl;
+}
+
+function applyBlackWhiteToSignatures(root = document) {
+  root.querySelectorAll(".signature-image").forEach((img) => {
+    // Lewati stempel — harus tetap berwarna
+    if (img.classList.contains("stamp-image")) return;
+    if (img.dataset.bwApplied === "1") return;
+    if (img.hidden || !img.getAttribute("src")) return;
+
+    if (img.complete && img.naturalWidth > 0) {
+      convertSignatureToBlackWhite(img);
+    } else {
+      img.addEventListener("load", () => convertSignatureToBlackWhite(img), { once: true });
+    }
+  });
+}
+
+/* ============================================================
+ * HANDLE ZIP PER FRAME
+ * ============================================================ */
 async function handleFrameZip(frameIndex, zipFile) {
   const number = frameIndex + 1;
   const frame = photoFrames[frameIndex];
@@ -121,27 +339,15 @@ async function handleFrameZip(frameIndex, zipFile) {
       return;
     }
 
-    if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
-    const url = URL.createObjectURL(firstImage.blob);
-    preview.dataset.objectUrl = url;
-    preview.src = url;
-    preview.hidden = false;
-    frame.classList.add("has-image");
-
     frameData[frameIndex] = { photoBlob: firstImage.blob, meta, txtLine };
 
-    updateBudgetRow(frameIndex, txtLine);
-
     if (meta) applyMetaToFilters(meta);
-
-    if (typeof window.photoMetadataByNumber !== "undefined") {
-      if (meta) window.photoMetadataByNumber.set(number, meta);
-      else window.photoMetadataByNumber.delete(number);
-    }
-    if (typeof window.PhotoJson !== "undefined" && window.PhotoJson.refreshAllCaptions) {
-      setTimeout(() => window.PhotoJson.refreshAllCaptions(), 100);
+    else if (txtLine?.narrative) {
+      const inferred = inferVillageFromNarrative(txtLine.narrative);
+      if (inferred) applyVillageToReport(inferred);
     }
 
+    sortFramesByDate();
     updateStatusText();
   } catch (err) {
     alert(`ZIP foto ${number} gagal dibaca: ${err.message}`);
@@ -156,31 +362,59 @@ function updateBudgetRow(frameIndex, txtLine) {
   row.cells[2].textContent = txtLine?.narrative || "";
 }
 
-function applyMetaToFilters(meta) {
-  if (!meta.tanggal) return;
-  const m = meta.tanggal.trim().match(/^(\d{1,2})\s+([\p{L}]+)\s+(\d{4})$/u);
-  if (!m) return;
-  const monthIndex = monthNames.findIndex((mo) =>
-    mo.toLocaleLowerCase("id-ID") === m[2].toLocaleLowerCase("id-ID")
+function normalizeVillageName(name) {
+  if (!name) return "";
+  const trimmed = String(name).trim();
+  const known = villageNames.find((v) =>
+    v.toLocaleLowerCase("id-ID") === trimmed.toLocaleLowerCase("id-ID")
   );
-  const year = Number(m[3]);
-  if (monthIndex < 0) return;
+  return known || trimmed;
+}
 
-  if (!monthSelect.value || monthSelect.value === "") monthSelect.value = String(monthIndex);
-  if (!yearSelect.value || yearSelect.value === "") yearSelect.value = String(year);
-  if (meta.nama_desa && (!villageSelect.value || villageSelect.value === "")) {
-    const option = Array.from(villageSelect.options).find((o) =>
-      o.value.toLocaleLowerCase("id-ID") === meta.nama_desa.toLocaleLowerCase("id-ID")
-    );
-    if (option) villageSelect.value = option.value;
-  }
-
-  updateSelectionStyles();
-  updateReportPeriod();
+function applyVillageToReport(villageName) {
+  const normalized = normalizeVillageName(villageName);
+  if (!normalized) return;
+  currentVillage = normalized;
+  if (typeof window.applyVillage === "function") window.applyVillage(currentVillage);
   updateBabinsa();
-  if (typeof window.applyVillage === "function" && villageSelect.value) {
-    window.applyVillage(villageSelect.value);
+}
+
+function applyMetaToFilters(meta) {
+  if (meta.tanggal) {
+    const m = meta.tanggal.trim().match(/^(\d{1,2})\s+([\p{L}]+)\s+(\d{4})$/u);
+    if (m) {
+      const monthIndex = monthNames.findIndex((mo) =>
+        mo.toLocaleLowerCase("id-ID") === m[2].toLocaleLowerCase("id-ID")
+      );
+      const year = Number(m[3]);
+      if (monthIndex >= 0) {
+        currentMonthIndex = monthIndex;
+        currentYearValue = year;
+      }
+    }
   }
+
+  if (meta.nama_desa) {
+    applyVillageToReport(meta.nama_desa);
+  }
+
+  updateReportPeriod();
+  if (currentVillage && typeof window.applyVillage === "function") {
+    window.applyVillage(currentVillage);
+  }
+}
+
+function inferVillageFromNarrative(narrative) {
+  if (!narrative) return null;
+  const text = String(narrative);
+
+  const match = text.match(/(?:Desa|Kelurahan)\s+([A-Za-z\s]+?)(?:\s*[,.]|\s+kecamatan|\s+kec\.|\s*$)/i);
+  if (match) return normalizeVillageName(match[1]);
+
+  const match2 = text.match(/(?:di|ke|dari)\s+(?:Desa|Kelurahan)\s+([A-Za-z\s]+?)(?:\s*[,.]|\s+kecamatan|\s+kec\.|\s*$)/i);
+  if (match2) return normalizeVillageName(match2[1]);
+
+  return null;
 }
 
 function updateStatusText() {
@@ -206,45 +440,11 @@ function fitDocumentToViewport() {
 window.addEventListener("resize", fitDocumentToViewport);
 fitDocumentToViewport();
 
-if (!window.reportData) throw new Error("Data laporan tidak ditemukan.");
-
-const villageNames = window.reportData.villageOrder || [...window.reportData.desaList, ...window.reportData.kelurahanList];
-const villagePlaceholder = document.createElement("option");
-villagePlaceholder.value = "";
-villagePlaceholder.textContent = "-Pilih desa/kelurahan-";
-villagePlaceholder.disabled = true;
-villagePlaceholder.selected = true;
-villageSelect.append(villagePlaceholder);
-
-villageNames.forEach((village) => {
-  const option = document.createElement("option");
-  option.value = village;
-  option.textContent = village;
-  villageSelect.append(option);
-});
-monthNames.forEach((month, index) => {
-  const option = document.createElement("option");
-  option.value = index;
-  option.textContent = month;
-  monthSelect.append(option);
-});
-for (let year = currentYear - 5; year <= currentYear + 5; year++) {
-  const option = document.createElement("option");
-  option.value = year;
-  option.textContent = year;
-  yearSelect.append(option);
-}
-monthSelect.value = String(now.getMonth());
-yearSelect.value = String(currentYear);
-yearControl.hidden = false;
-villageControl.hidden = false;
-
 function updateReportPeriod() {
-  if (!monthSelect.value || !yearSelect.value) return;
-  const monthIndex = Number(monthSelect.value);
-  const year = Number(yearSelect.value);
-  const month = monthNames[monthIndex];
-  const quarter = quarterNames[Math.floor(monthIndex / 3)];
+  const monthIndex = Number(currentMonthIndex);
+  const year = Number(currentYearValue);
+  const month = monthNames[monthIndex] || monthNames[now.getMonth()];
+  const quarter = quarterNames[Math.floor(monthIndex / 3)] || "I";
   const lastDay = new Date(year, monthIndex + 1, 0).getDate();
   document.querySelector("#attachment-period").textContent = `Bulan ${month} Triwulan ${quarter} TA ${year}`;
   document.querySelector("#title-period").textContent = `${month.toUpperCase()} TRIWULAN ${quarter} TA ${year}`;
@@ -254,37 +454,38 @@ function updateReportPeriod() {
   document.querySelectorAll(".signature-date").forEach((el) => { el.textContent = `${lastDay} ${month} ${year}`; });
 }
 
-function updateSelectionStyles() {
-  [monthSelect, yearSelect, villageSelect].forEach((select) => { select.classList.toggle("has-selection", Boolean(select.value)); });
-}
-
-function hasReportSelection() {
-  return Boolean(monthSelect.value && yearSelect.value && villageSelect.value);
-}
-
-function showSelectionWarning(action) {
-  const missing = [];
-  if (!monthSelect.value) missing.push("bulan");
-  if (!yearSelect.value) missing.push("tahun");
-  if (!villageSelect.value) missing.push("desa/kelurahan");
-  document.querySelector("#selection-warning-title").textContent = "";
-  document.querySelector("#selection-warning-message").textContent = `Pilih ${missing.join(", ")} ${action}.`;
-  selectionWarningDialog.showModal();
-}
-
 function updateVillageLabels(village) {
-  document.querySelectorAll(".signature-village").forEach((el) => { el.textContent = village; });
+  document.querySelectorAll(".signature-village").forEach((el) => { el.textContent = village || ""; });
 }
 
 function setImageFromCandidates(image, candidates) {
   image.hidden = true;
   image.removeAttribute("src");
+  image.dataset.bwApplied = "";
   const className = image.classList.contains("stamp-image") ? "has-stamp-image" : "has-signature-image";
   image.parentElement.classList.remove(className);
   let i = 0;
-  const next = () => { if (i >= candidates.length) return; image.src = candidates[i++]; };
-  image.onload = () => { image.hidden = false; image.parentElement.classList.add(className); };
-  image.onerror = () => next();
+  const next = () => {
+    if (i >= candidates.length) return;
+    const candidateUrl = candidates[i++];
+    const probe = new Image();
+    probe.onload = () => {
+      image.src = candidateUrl;
+      image.hidden = false;
+      image.parentElement.classList.add(className);
+      if (image.classList.contains("stamp-image")) {
+        // Stempel: tampilkan berwarna, jangan diubah
+        return;
+      }
+      if (image.complete && image.naturalWidth > 0) {
+        convertSignatureToBlackWhite(image);
+      } else {
+        image.addEventListener("load", () => convertSignatureToBlackWhite(image), { once: true });
+      }
+    };
+    probe.onerror = () => next();
+    probe.src = candidateUrl;
+  };
   next();
 }
 
@@ -297,14 +498,10 @@ function imagePaths(folder, names) {
   }));
 }
 
-/* 
- * FUNGSI YANG DIPERBARUI: 
- * Memprioritaskan folder data/babinsa/ 
- */
 function updateBabinsa() {
-  const village = villageSelect.value;
-  const babinsa = window.reportData.babinsaByVillage[village] || { name: "", rank: "", nrp: "" };
-  
+  const village = currentVillage;
+  const babinsa = (window.reportData.babinsaByVillage || {})[village] || { name: "", rank: "", nrp: "" };
+
   updateVillageLabels(village);
   document.querySelectorAll(".babinsa-name").forEach((el) => { el.textContent = babinsa.name; });
   document.querySelectorAll(".babinsa-rank").forEach((el) => { el.textContent = babinsa.rank; });
@@ -322,9 +519,8 @@ function updateBabinsa() {
     candidateNames.push(`tanda tangan ${babinsa.nrp}`);
   }
 
-  // Pencarian dimulai dari data/babinsa, lalu ke folder lama
   const candidates = candidateNames.length > 0 ? [
-    ...imagePaths("data/babinsa", candidateNames), // <--- Folder baru Anda
+    ...imagePaths("data/babinsa", candidateNames),
     ...imagePaths("data/tanda tangan/Babinsa", candidateNames),
     ...imagePaths(`data/tanda tangan/${village}`, candidateNames),
     ...imagePaths("data/tanda tangan", candidateNames.map(n => `${village}/${n}`)),
@@ -368,11 +564,6 @@ for (let number = 1; number <= 9; number++) {
 
 initFrameInputs();
 
-/* 
- * Tanda tangan Danramil & Stempel:
- * Jika Anda ingin menaruh Tanda tangan Danramil di data/danramil/, 
- * skrip ini sudah mengantisipasinya.
- */
 const danramilPaths = [
   ...imagePaths("data/danramil", ["3910357550170", "Koramil/3910357550170"]),
   ...imagePaths("data/tanda tangan", ["3910357550170", "Koramil/3910357550170"])
@@ -383,26 +574,66 @@ setImageFromCandidates(document.querySelector("#budget-unit-stamp-image"), ["dat
 setImageFromCandidates(document.querySelector("#commander-signature-image"), danramilPaths);
 setImageFromCandidates(document.querySelector("#budget-commander-signature-image"), danramilPaths);
 
-monthSelect.addEventListener("change", () => { updateSelectionStyles(); updateReportPeriod(); });
-yearSelect.addEventListener("change", () => { updateSelectionStyles(); updateReportPeriod(); });
-villageSelect.addEventListener("change", () => {
-  updateBabinsa();
-  updateSelectionStyles();
-  if (typeof window.applyVillage === "function") window.applyVillage(villageSelect.value);
-});
+/* ============================================================
+ * DOWNLOAD SELURUH URAIAN KEGIATAN (LAMPIRAN A) DALAM 1 FILE TXT
+ * ============================================================ */
+function downloadAllUraianTxt() {
+  const allRows = Array.from(budgetDocument.querySelectorAll(".budget-table tbody tr"));
+  const lines = [];
+
+  allRows.forEach((row) => {
+    const dateText = row.cells[1]?.textContent?.trim() || "";
+    const narrativeText = row.cells[2]?.textContent?.trim() || "";
+    if (!dateText && !narrativeText) return;
+    lines.push(`${dateText}\t${narrativeText}`);
+  });
+
+  if (!lines.length) {
+    return false;
+  }
+
+  const content = lines.join("\n");
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+
+  const safeVillage = (currentVillage || "desa").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
+  const monthLabel = (monthNames[Number(currentMonthIndex)] || "").toLocaleLowerCase("id-ID");
+  const filename = `Uraian Kegiatan - ${safeVillage} - ${monthLabel} ${currentYearValue}.txt`;
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+}
 
 let originalDocumentTitle = document.title;
 if (printButton) {
   printButton.addEventListener("click", () => {
-    if (!hasReportSelection()) { showSelectionWarning("mencetak laporan"); return; }
-    const safeVillageName = villageSelect.value.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
-    const villageNumber = window.reportData.villageReportNumberByVillage[villageSelect.value];
-    originalDocumentTitle = document.title;
-    document.title = `${villageNumber}. A-B ${safeVillageName} ${monthNames[Number(monthSelect.value)].toLocaleLowerCase("id-ID")} ${yearSelect.value}`;
-    document.body.classList.remove("printing-a", "printing-b", "printing-both");
-    document.body.classList.add("printing-both");
-    document.body.insertBefore(budgetDocument, reportDocument);
-    window.print();
+    applyBlackWhiteToSignatures(document);
+
+    const txtSaved = downloadAllUraianTxt();
+
+    const proceedPrint = () => {
+      const safeVillageName = (currentVillage || "desa").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
+      const villageNumber = (window.reportData.villageReportNumberByVillage || {})[currentVillage] || "";
+      originalDocumentTitle = document.title;
+      document.title = `${villageNumber ? villageNumber + ". " : ""}A-B ${safeVillageName} ${monthNames[Number(currentMonthIndex)].toLocaleLowerCase("id-ID")} ${currentYearValue}`.trim();
+      document.body.classList.remove("printing-a", "printing-b", "printing-both");
+      document.body.classList.add("printing-both");
+      document.body.insertBefore(budgetDocument, reportDocument);
+      window.print();
+    };
+
+    if (txtSaved) {
+      setTimeout(proceedPrint, 400);
+    } else {
+      proceedPrint();
+    }
   });
 }
 
@@ -412,6 +643,32 @@ window.addEventListener("afterprint", () => {
   document.body.insertBefore(reportDocument, budgetDocument);
 });
 
-updateSelectionStyles();
+window.refreshReportDisplay = function () {
+  updateReportPeriod();
+  updateBabinsa();
+  if (currentVillage && typeof window.applyVillage === "function") window.applyVillage(currentVillage);
+};
+
+window.getReportSelectionState = function () {
+  return { month: String(currentMonthIndex), year: String(currentYearValue), village: currentVillage || "" };
+};
+
+window.setReportSelectionState = function (state) {
+  if (!state) return;
+  if (state.month !== "" && state.month != null) currentMonthIndex = Number(state.month);
+  if (state.year !== "" && state.year != null) currentYearValue = Number(state.year);
+  if (state.village) {
+    currentVillage = normalizeVillageName(state.village);
+    if (typeof window.applyVillage === "function") window.applyVillage(currentVillage);
+  }
+  window.refreshReportDisplay();
+};
+
+window.inferVillageFromNarrative = inferVillageFromNarrative;
+window.sortFramesByDate = sortFramesByDate;
+window.renderAllFramesToDOM = renderAllFramesToDOM;
+window.applyBlackWhiteToSignatures = applyBlackWhiteToSignatures;
+
 updateReportPeriod();
 updateBabinsa();
+applyBlackWhiteToSignatures(document);
