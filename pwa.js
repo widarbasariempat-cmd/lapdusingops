@@ -5,8 +5,6 @@
   const manifestLink = document.querySelector('link[rel="manifest"]');
   if (manifestLink) manifestLink.href = new URL("manifest.webmanifest", appBase).href;
 
-  // Add the complete Dukops application as a separate tab without replacing
-  // the existing A/B report application. Its own tabs run inside the iframe.
   const dukopsUrl = "https://sukasada05.github.io/dukops4/";
   const switcher = document.createElement("nav");
   switcher.id = "app-switcher";
@@ -78,96 +76,26 @@
     });
   });
 
+  // Bersihkan semua tombol/elemen panel yang tidak dipakai agar tidak ada kotak putih kosong
+  document.querySelectorAll(
+    "#upload-lampiran-button, #upload-attachments-button, #pwa-install-button, #pwa-update-button, .pwa-control, #attachment-upload-dialog"
+  ).forEach((el) => el.remove());
+
+  // Hapus .date-controls jika tidak memiliki isi tampak (hanya span tersembunyi)
   const controls = document.querySelector(".date-controls");
-  if (!controls) return;
-
-  // Replace the two separate upload controls with one button and a small picker.
-  const oldBudgetButton = document.getElementById("upload-budget-button");
-  const oldPhotosButton = document.getElementById("upload-photos-button");
-  oldBudgetButton?.remove();
-  oldPhotosButton?.remove();
-
-  const uploadButton = document.createElement("button");
-  uploadButton.id = "upload-attachments-button";
-  uploadButton.className = "print-button";
-  uploadButton.type = "button";
-  uploadButton.textContent = "Unggah Lampiran";
-  uploadButton.setAttribute("aria-haspopup", "dialog");
-  controls.append(uploadButton);
-
-  const uploadDialog = document.createElement("dialog");
-  uploadDialog.id = "attachment-upload-dialog";
-  uploadDialog.className = "photo-source-dialog";
-  uploadDialog.setAttribute("aria-labelledby", "attachment-upload-title");
-  uploadDialog.innerHTML = `
-    <form method="dialog">
-      <button class="dialog-close" type="submit" aria-label="Tutup">×</button>
-    </form>
-    <h2 id="attachment-upload-title">Unggah Folder ZIP</h2>
-    <div class="photo-source-options">
-      <button type="button" id="select-zip-folder-button">Pilih Folder ZIP</button>
-    </div>
-  `;
-  document.body.append(uploadDialog);
-
-  uploadButton.addEventListener("click", () => uploadDialog.showModal());
-  uploadDialog.querySelector("#select-zip-folder-button").addEventListener("click", () => {
-    uploadDialog.close();
-    document.getElementById("local-folder-input").click();
-  });
+  if (controls) {
+    const visibleChildren = Array.from(controls.children).filter((el) => {
+      const style = getComputedStyle(el);
+      return !el.hidden && style.display !== "none" && el.textContent.trim() !== "";
+    });
+    if (!visibleChildren.length) controls.remove();
+  }
 
   if (!("serviceWorker" in navigator)) return;
 
-  const buttonStyle = [
-    "padding:6px 9px", "border:0", "border-radius:6px", "background:#245c3b",
-    "color:#fff", "cursor:pointer", "font:700 14px Arial,Helvetica,sans-serif"
-  ].join(";");
-  function makeButton(id, label) {
-    let button = document.getElementById(id);
-    if (!button) {
-      button = document.createElement("button");
-      button.id = id;
-      button.type = "button";
-      button.className = "print-button pwa-control";
-      button.style.cssText = buttonStyle;
-      button.hidden = true;
-      controls.append(button);
-    }
-    button.textContent = label;
-    button.hidden = true;
-    return button;
-  }
-
-  const installButton = makeButton("pwa-install-button", "Install aplikasi");
-  document.getElementById("pwa-update-button")?.remove();
-  let installPrompt = null;
   let reloading = false;
-  const isAppInstalled = () =>
-    window.matchMedia("(display-mode: standalone)").matches ||
-    window.navigator.standalone === true;
-
-  installButton.hidden = isAppInstalled();
-
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
-    installPrompt = event;
-    installButton.hidden = isAppInstalled();
-  });
-  window.addEventListener("appinstalled", () => {
-    installPrompt = null;
-    installButton.hidden = true;
-  });
-
-  installButton.addEventListener("click", async () => {
-    if (!installPrompt) {
-      alert("Gunakan menu browser lalu pilih Install aplikasi atau Tambahkan ke layar utama.");
-      return;
-    }
-    const prompt = installPrompt;
-    installPrompt = null;
-    await prompt.prompt();
-    const choice = await prompt.userChoice;
-    installButton.hidden = choice?.outcome === "accepted" || isAppInstalled();
   });
 
   navigator.serviceWorker.addEventListener("controllerchange", () => {

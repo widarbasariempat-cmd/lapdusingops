@@ -10,6 +10,9 @@
     <style>
       #report-type { display: none !important; }
       #budget-document[hidden] { display: block !important; }
+      #draft-indicator, #pwa-install-button, #pwa-update-button, .pwa-control { display: none !important; }
+      .date-controls:empty { display: none !important; }
+      #upload-lampiran-button, #upload-attachments-button { display: none !important; }
     </style>
 
     <script>
@@ -32,104 +35,30 @@
       };
 
       window.applyVillage = function (village) {
-        const uploadBtn = document.getElementById("upload-lampiran-button");
-        if (uploadBtn) {
-          const valid = !!(village && window.KODE_DESA[village]);
-          uploadBtn.hidden = !valid;
-        }
+        if (!village) return;
+        const kode = window.KODE_DESA[village];
+        const finalKode = kode || { A: "A", B: "B" };
 
-        const k = window.KODE_DESA[village];
-        if (!k) return;
         const elB = document.getElementById("attachment-code");
-        if (elB) elB.textContent = k.B;
-        document.querySelectorAll(".budget-attachment-code").forEach((el) => { el.textContent = k.A; });
-        document.querySelectorAll(".signature-village").forEach((el) => { el.textContent = village; });
+        if (elB) elB.textContent = finalKode.B;
+
+        document.querySelectorAll(".budget-attachment-code").forEach((el) => {
+          el.textContent = finalKode.A;
+        });
+        document.querySelectorAll(".signature-village").forEach((el) => {
+          el.textContent = village;
+        });
       };
-
-      window.handleFolderZipUpload = async function (files) {
-        const zipFiles = Array.from(files || [])
-          .filter((f) => /\.zip$/i.test(f.name))
-          .sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true, sensitivity: "base" }));
-
-        if (!zipFiles.length) {
-          alert("Folder tidak berisi file ZIP.");
-          return;
-        }
-        if (typeof window.handleFrameZip !== "function") return;
-
-        const usedFrames = new Set();
-        const queue = [];
-        for (const zipFile of zipFiles) {
-          let frameIndex = -1;
-          const m = zipFile.name.match(/(\d+)/);
-          if (m) {
-            const n = parseInt(m[1], 10);
-            if (n >= 1 && n <= 9 && !usedFrames.has(n - 1)) frameIndex = n - 1;
-          }
-          if (frameIndex < 0) {
-            for (let i = 0; i < 9; i++) { if (!usedFrames.has(i)) { frameIndex = i; break; } }
-          }
-          if (frameIndex < 0) break;
-          usedFrames.add(frameIndex);
-          queue.push({ frameIndex, zipFile });
-        }
-
-        for (const item of queue) {
-          try { await window.handleFrameZip(item.frameIndex, item.zipFile); }
-          catch (err) { console.warn(err); }
-        }
-        try { window.DraftManager?.save?.(); } catch (e) {}
-      };
-
-      document.addEventListener("DOMContentLoaded", function () {
-        const folderInput = document.getElementById("local-folder-input");
-        if (folderInput && !folderInput.dataset.changeBound) {
-          folderInput.dataset.changeBound = "1";
-          folderInput.addEventListener("change", async function (e) {
-            if (e.target.files && e.target.files.length) await window.handleFolderZipUpload(e.target.files);
-            e.target.value = "";
-          });
-        }
-
-        const btn = document.getElementById("upload-lampiran-button");
-        if (btn && !btn.dataset.clickBound) {
-          btn.dataset.clickBound = "1";
-          btn.addEventListener("click", function () {
-            document.getElementById("local-folder-input")?.click();
-          });
-        }
-      });
 
       window.addEventListener("load", function () {
-        const sel = document.getElementById("report-village");
-        if (sel && sel.value && typeof window.applyVillage === "function") window.applyVillage(sel.value);
+        if (typeof window.refreshReportDisplay === "function") window.refreshReportDisplay();
       });
     </script>
   </head>
 
   <body>
-    <div class="date-controls" aria-label="Pilih bulan, tahun, dan wilayah laporan secara berurutan">
-      <div class="filter-control">
-        <select id="report-month" aria-label="Pilih bulan laporan"><option value="" selected disabled>-Pilih bulan-</option></select>
-      </div>
-      <div id="year-control" class="filter-control" hidden>
-        <select id="report-year" aria-label="Pilih tahun laporan"><option value="" selected disabled>-Pilih tahun-</option></select>
-      </div>
-      <div id="village-control" class="filter-control">
-        <select id="report-village" aria-label="Pilih desa atau kelurahan"></select>
-      </div>
-
-      <button id="upload-lampiran-button" type="button" class="upload-button" hidden>📁 Unggah Folder ZIP</button>
-
-      <select id="report-type" aria-label="Pilih lampiran" style="display:none;">
-        <option value="" selected>-Unggah berkas (A / B)</option>
-        <option value="budget">Unggah Rincian Dukungan Anggaran (A)</option>
-        <option value="photos">Unggah Dokumentasi Foto (B)</option>
-      </select>
+    <div class="date-controls" aria-label="Panel laporan">
       <span id="photo-status" role="status" style="display:none;"></span>
-
-      <span id="draft-indicator" role="status" aria-live="polite">Belum ada draf</span>
-      <button id="clear-draft-button" type="button" class="draft-clear-btn">🗑️ Hapus Draf</button>
     </div>
 
     <button id="print-button" class="print-button floating-print-btn" type="button">🖨️ Cetak / Simpan PDF</button>
@@ -141,7 +70,6 @@
       <form method="dialog"><button class="warning-confirm" type="submit"></button></form>
     </dialog>
 
-    <input id="local-folder-input" type="file" webkitdirectory directory multiple hidden />
     <input id="photo-files-input" type="file" hidden />
     <input id="budget-text-input" type="file" hidden />
 
